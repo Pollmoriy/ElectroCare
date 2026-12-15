@@ -1,21 +1,205 @@
 // use prisma-8
 
-model User {
-  id        Int                @id @default(autoincrement())
-  email     String             @unique
-  username  String?
-  name      String?
-  posts     Post[]
-  createdAt DateTime           @default(now()) @onCreate(now())
-  updatedAt temporal.UpdatedAt
+// =====================================================================
+// ElectroCare — схема базы данных (черновик v1, под демо-версию)
+// Название таблиц — английские, комментарии — русские.
+// =====================================================================
+
+// ---------- Справочники (перечисления) ----------
+
+/// Статус курса процедур
+enum CourseStatus {
+  ACTIVE
+  COMPLETED
+  CANCELED
 }
 
-model Post {
-  id        Int                @id @default(autoincrement())
-  title     String
-  content   String?
-  author    User               @relation(fields: [authorId], references: [id])
-  authorId  Int
-  createdAt DateTime           @default(now()) @onCreate(now())
-  updatedAt temporal.UpdatedAt
+/// Статус записи в расписании
+enum AppointmentStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  CANCELED
+  MISSED
+}
+
+/// Состояния процедуры (раздел 5 ТЗ)
+enum SessionStatus {
+  WAITING
+  CONNECTING
+  READY
+  RUNNING
+  PAUSED
+  TIME_EXPIRED
+  COMPLETED
+  STOPPED
+}
+
+/// Состояние подключения аппарата
+enum ConnectionStatus {
+  DISCONNECTED
+  CONNECTING
+  CONNECTED
+}
+
+// ---------- Пользователи (врачи) ----------
+
+model User {
+  id            Int      @id @default(autoincrement())
+  login         String   @unique
+  passwordHash  String?  // на будущее (авторизация)
+  fullName      String   // «Иванова А. В.»
+  position      String   @default("Врач")
+  patients      Patient[]
+  courses       Course[]
+  appointments  Appointment[]
+  startedSessions   Session[] @relation("SessionStartedBy")
+  confirmedSessions Session[] @relation("SessionConfirmedBy")
+  notifications Notification[]
+  settings      UserSettings?
+  createdAt     DateTime @default(now()) @onCreate(now())
+}
+
+/// Настройки приложения для каждого врача (раздел «Настройки»)
+model UserSettings {
+  id                   Int     @id @default(autoincrement())
+  user                 User    @relation(fields: [userId], references: [id])
+  userId               Int     @unique
+  notifyTimerFinished  Boolean @default(true)
+  notifyMissed         Boolean @default(true)
+  soundEnabled         Boolean @default(false)
+  language             String  @default("ru")
+  timeFormat           String  @default("24h")
+  scheduleIntervalMin  Int     @default(30)
+}
+
+// ---------- Пациенты и курсы ----------
+
+model Patient {
+  id           Int      @id @default(autoincrement())
+  lastName     String
+  firstName    String
+  middleName   String?
+  birthDate    DateTime
+  phone        String?
+  notes        String?
+  createdBy    User?    @relation(fields: [createdById], references: [id])
+  createdById  Int?
+  courses      Course[]
+  appointments Appointment[]
+  sessions     Session[]
+  createdAt    DateTime @default(now()) @onCreate(now())
+  updatedAt    temporal.UpdatedAt
+}
+
+/// Курс процедур пациента (например, 10 процедур электрофореза)
+model Course {
+  id                Int          @id @default(autoincrement())
+  patient           Patient      @relation(fields: [patientId], references: [id])
+  patientId         Int
+  name              String       @default("Электрофорез")
+  totalProcedures   Int          // сколько всего назначено
+  completedProcedures Int        @default(0) // подтверждённых врачом
+  status            CourseStatus @default(ACTIVE)
+  // назначенные параметры по умолчанию
+  currentMa         Float        // ток, мА
+  freqMinHz         Int          // диапазон частот, Гц
+  freqMaxHz         Int
+  durationMin       Int          // длительность одной процедуры, мин
+  createdBy         User?        @relation(fields: [createdById], references: [id])
+  createdById       Int?
+  appointments      Appointment[]
+  sessions          Session[]
+  createdAt         DateTime     @default(now()) @onCreate(now())
+  updatedAt         temporal.UpdatedAt
+}
+
+// ---------- Кабинеты и аппараты ----------
+
+model Room {
+  id           Int      @id @default(autoincrement())
+  name         String   @unique // «Каб. 1»
+  devices      Device[]
+  appointments Appointment[]
+}
+
+model Device {
+  id               Int              @id @default(autoincrement())
+  name             String           // «Электрофорез №1»
+  code             String           @unique // «ЭФ-001»
+  isSimulated      Boolean          @default(true) // демо-аппарат без реального подключения
+  connectionStatus ConnectionStatus @default(DISCONNECTED)
+  room             Room?            @relation(fields: [roomId], references: [id])
+  roomId           Int?
+  appointments     Appointment[]
+  sessions         Session[]
+  createdAt        DateTime         @default(now()) @onCreate(now())
+  updatedAt        temporal.UpdatedAt
+}
+
+// ---------- Расписание и процедуры ----------
+
+/// Запись пациента на конкретное время
+model Appointment {
+  id              Int               @id @default(autoincrement())
+  patient         Patient           @relation(fields: [patientId], references: [id])
+  patientId       Int
+  course          Course            @relation(fields: [courseId], references: [id])
+  courseId        Int
+  room            Room              @relation(fields: [roomId], references: [id])
+  roomId          Int
+  device          Device?           @relation(fields: [deviceId], references: [id])
+  deviceId        Int?
+  startsAt        DateTime
+  durationMin     Int
+  procedureNumber Int               // «4 из 10» — это число 4
+  status          AppointmentStatus @default(SCHEDULED)
+  createdBy       User?             @relation(fields: [createdById], references: [id])
+  createdById     Int?
+  sessions        Session[]
+  createdAt       DateTime          @default(now()) @onCreate(now())
+  updatedAt       temporal.UpdatedAt
+}
+
+/// Фактическая процедура на аппарате (у неё свой таймер и статус)
+model Session {
+  id             Int           @id @default(autoincrement())
+  appointment    Appointment   @relation(fields: [appointmentId], references: [id])
+  appointmentId  Int
+  patient        Patient       @relation(fields: [patientId], references: [id])
+  patientId      Int
+  course         Course        @relation(fields: [courseId], references: [id])
+  courseId       Int
+  device         Device        @relation(fields: [deviceId], references: [id])
+  deviceId       Int
+  status         SessionStatus @default(WAITING)
+  // параметры именно этой процедуры
+  currentMa      Float
+  freqMinHz      Int
+  freqMaxHz      Int
+  durationSec    Int
+  // таймер: сколько прошло и когда последний раз запускали/возобновляли
+  elapsedSec     Int           @default(0)
+  lastResumedAt  DateTime?
+  startedAt      DateTime?
+  endedAt        DateTime?
+  confirmedAt    DateTime?     // врач подтвердил завершение
+  startedBy      User?         @relation("SessionStartedBy", fields: [startedById], references: [id])
+  startedById    Int?
+  confirmedBy    User?         @relation("SessionConfirmedBy", fields: [confirmedById], references: [id])
+  confirmedById  Int?
+  createdAt      DateTime      @default(now()) @onCreate(now())
+  updatedAt      temporal.UpdatedAt
+}
+
+// ---------- Уведомления ----------
+
+model Notification {
+  id        Int      @id @default(autoincrement())
+  user      User?    @relation(fields: [userId], references: [id])
+  userId    Int?
+  type      String   // например "TIMER_FINISHED", "MISSED"
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now()) @onCreate(now())
 }
