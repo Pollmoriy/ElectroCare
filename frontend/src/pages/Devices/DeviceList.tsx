@@ -17,7 +17,7 @@ export default function DeviceList({ items, now, selectedId, connectingIds, quer
   return (
     <div className="dev-list">
       <label className="dev-search">
-        <Search size={16} />
+        <Search size={18} />
         <input
           value={query}
           onChange={(e) => onQuery(e.target.value)}

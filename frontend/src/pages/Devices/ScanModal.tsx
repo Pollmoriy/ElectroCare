@@ -18,7 +18,11 @@ export default function ScanModal({ knownCodes, onClose, onAdded }: Props) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    simulatedDriver.scan().then(setFound).catch(() => setError('Не удалось выполнить поиск'));
+    // Поиск в демо-режиме очень быстрый — растягиваем минимум до 2,4 с, чтобы анимация успела отыграть
+    const pause = new Promise((r) => setTimeout(r, 2400));
+    Promise.all([simulatedDriver.scan(), pause])
+      .then(([codes]) => setFound(codes))
+      .catch(() => setError('Не удалось выполнить поиск'));
   }, []);
 
   const add = async (code: string) => {
@@ -40,8 +44,21 @@ export default function ScanModal({ knownCodes, onClose, onAdded }: Props) {
     <Modal title="Поиск устройств" onClose={onClose}>
       {found === null && !error && (
         <div className="dev-scan">
-          <Radar size={28} className="dev-spin" />
-          <span>Ищем аппараты поблизости…</span>
+          <div className="dev-radar" aria-hidden="true">
+            <span className="dev-radar-grid g1" />
+            <span className="dev-radar-grid g2" />
+            <span className="dev-radar-sweep" />
+            <span className="dev-radar-wave w1" />
+            <span className="dev-radar-wave w2" />
+            <span className="dev-radar-wave w3" />
+            <span className="dev-radar-blip b1" />
+            <span className="dev-radar-blip b2" />
+            <span className="dev-radar-blip b3" />
+            <span className="dev-radar-core">
+              <Radar size={22} />
+            </span>
+          </div>
+          <span className="dev-scan-text" role="status">Ищем аппараты поблизости</span>
         </div>
       )}
       {error && <div className="dev-form-error">{error}</div>}
