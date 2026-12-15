@@ -1,0 +1,51 @@
+@import './variables.css';
+
+* { box-sizing: border-box; }
+
+html, body, #root { height: 100%; margin: 0; }
+
+body {
+  font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 14px;
+}
+
+button { font-family: inherit; cursor: pointer; }
+input, select { font-family: inherit; }
+
+/* Общие классы для карточек и заголовков страниц — используем во всех разделах */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 20px;
+}
+
+.page-title { margin: 0; font-size: 26px; font-weight: 700; }
+.page-subtitle { margin: 4px 0 20px; color: var(--text-muted); }
+
+.btn {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 9px 16px;
+  font-size: 14px;
+}
+.btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+.btn-danger { background: var(--red); border-color: var(--red); color: #fff; }
+
+.badge {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.badge-green { background: var(--green-soft); color: var(--green); }
+.badge-blue { background: var(--primary-soft); color: var(--primary); }
+.badge-orange { background: var(--orange-soft); color: var(--orange); }
+.badge-gray { background: #eef1f6; color: var(--text-muted); }
+.badge-red { background: var(--red-soft); color: var(--red); }

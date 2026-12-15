@@ -1,0 +1,21 @@
+/* Общие цвета и размеры. Меняем здесь — меняется во всём приложении. */
+:root {
+  --bg: #f4f7fc;
+  --surface: #ffffff;
+  --border: #e3e9f4;
+  --text: #1f2a44;
+  --text-muted: #7a869f;
+  --primary: #5b6cf0;
+  --primary-soft: #eceefe;
+  --teal: #2bb3a3;
+  --teal-soft: #e0f6f3;
+  --green: #2fb36b;
+  --green-soft: #e3f7ec;
+  --orange: #f0993a;
+  --orange-soft: #fdf0de;
+  --red: #e5484d;
+  --red-soft: #fdeaea;
+  --radius: 14px;
+  --sidebar-width: 220px;
+  --shadow: 0 2px 10px rgba(60, 80, 140, 0.07);
+}
