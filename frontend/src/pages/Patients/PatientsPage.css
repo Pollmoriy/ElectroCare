@@ -1,1 +1,138 @@
-/* Стили страницы «Пациенты» */
+/* Стили страницы «Пациенты». Цвета — из styles/variables.css */
+
+/* ---------- общий размер шрифта страницы (глобальные стили не трогаем) ---------- */
+.pat-page { font-size: 16px; }
+.pat-page .page-title { font-size: 32px; }
+.pat-page .page-subtitle { font-size: 16px; margin-bottom: 18px; }
+.pat-page .btn { font-size: 16px; padding: 10px 18px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.pat-page .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.pat-page .badge { font-size: 14px; padding: 4px 12px; }
+.pat-muted { color: var(--text-muted); }
+
+/* ---------- шапка и инструменты ---------- */
+.pat-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.pat-add { font-weight: 600; }
+.pat-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; margin-bottom: 16px; }
+
+.pat-seg { display: inline-flex; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 4px; }
+.pat-seg button { border: none; background: none; padding: 9px 18px; border-radius: 9px; font-size: 16px; color: var(--text-muted); }
+.pat-seg button:hover { color: var(--text); }
+.pat-seg button.is-active { background: var(--primary); color: #fff; font-weight: 600; }
+.pat-count { opacity: 0.75; margin-left: 4px; font-size: 14px; }
+
+.pat-search {
+  display: flex; align-items: center; gap: 10px; flex: 1; min-width: 260px; max-width: 420px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; color: var(--text-muted);
+}
+.pat-search:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+.pat-search input { border: none; outline: none; background: none; flex: 1; font-size: 16px; color: var(--text); }
+
+/* ---------- сообщения ---------- */
+.pat-banner { border-radius: 10px; padding: 12px 16px; margin-bottom: 14px; line-height: 1.4; }
+.pat-banner-error { background: var(--red-soft); color: #b3272c; border: 1px solid #f6c9cb; }
+.pat-banner-ok { background: var(--green-soft); color: #1c7a48; border: 1px solid #bfe8d2; font-weight: 600; }
+.pat-empty { text-align: center; padding: 48px 16px; color: var(--text-muted); }
+.pat-empty p { margin: 0 0 16px; font-size: 17px; }
+
+/* ---------- таблица ---------- */
+.pat-table-card { padding: 6px 22px 16px; }
+.pat-table { width: 100%; border-collapse: collapse; }
+.pat-table th {
+  text-align: left; font-weight: 600; font-size: 15px; color: var(--text-muted);
+  padding: 16px 12px 12px; border-bottom: 1px solid var(--border);
+}
+.pat-table td { padding: 16px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.pat-table tbody tr:last-child td { border-bottom: none; }
+.pat-row { cursor: pointer; transition: background 0.12s; }
+.pat-row:hover { background: #f7f8ff; }
+.pat-cell-name { font-weight: 600; font-size: 17px; }
+.pat-cell-menu { width: 56px; text-align: right; position: relative; }
+
+.pat-progress { display: flex; align-items: center; gap: 12px; }
+.pat-progress-num { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 68px; }
+.pat-bar { display: block; width: 110px; height: 8px; background: #e7ecf8; border-radius: 999px; overflow: hidden; }
+.pat-bar-fill { display: block; height: 100%; background: var(--primary); border-radius: 999px; }
+.pat-bar-fill.is-done { background: var(--green); }
+.pat-progress-big .pat-bar { flex: 1; width: auto; height: 10px; }
+
+.pat-icon-btn { border: none; background: none; color: var(--text-muted); padding: 6px; border-radius: 8px; display: inline-flex; }
+.pat-icon-btn:hover { background: var(--bg); color: var(--text); }
+
+.pat-menu {
+  position: absolute; right: 12px; top: calc(100% - 8px); z-index: 20; min-width: 220px; text-align: left;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 10px 30px rgba(31, 42, 68, 0.15); padding: 6px;
+}
+.pat-menu button {
+  display: flex; align-items: center; gap: 10px; width: 100%; border: none; background: none; text-align: left;
+  padding: 11px 12px; border-radius: 8px; font-size: 16px; color: var(--text);
+}
+.pat-menu button:hover { background: var(--bg); }
+.pat-menu button.is-danger { color: var(--red); }
+
+.pat-table-foot { display: flex; justify-content: space-between; align-items: center; padding: 14px 4px 0; }
+.pat-pager { display: flex; gap: 6px; }
+.pat-page-btn {
+  min-width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface);
+  font-size: 15px; color: var(--text); display: inline-flex; align-items: center; justify-content: center;
+}
+.pat-page-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.pat-page-btn.is-active { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+
+/* ---------- карточка пациента ---------- */
+.pat-back {
+  display: inline-flex; align-items: center; gap: 8px; border: none; background: none; padding: 4px 0;
+  color: var(--primary); font-size: 16px; font-weight: 600; margin-bottom: 10px;
+}
+.pat-back:hover { text-decoration: underline; }
+.pat-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.pat-head-actions { display: flex; gap: 10px; }
+.pat-page .pat-btn-danger-outline { color: var(--red); border-color: #f1c0c2; }
+.pat-page .pat-btn-danger-outline:hover { background: var(--red-soft); }
+
+.pat-card-grid { display: grid; grid-template-columns: minmax(340px, 420px) minmax(0, 1fr); gap: 20px; align-items: start; }
+.pat-col { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.pat-block { padding: 22px; }
+.pat-block h2 { margin: 0 0 14px; font-size: 20px; }
+.pat-empty-text { margin: 0 0 14px; line-height: 1.45; }
+
+.pat-course-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.pat-course-name { font-size: 18px; font-weight: 600; }
+.pat-facts { display: grid; grid-template-columns: 1fr auto; gap: 10px 16px; margin: 18px 0 4px; }
+.pat-facts dt { color: var(--text-muted); }
+.pat-facts dd { margin: 0; font-weight: 600; text-align: right; }
+.pat-block-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+
+.pat-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.pat-list li { display: flex; gap: 12px; align-items: flex-start; }
+.pat-list-icon { color: var(--primary); flex: none; margin-top: 2px; }
+.pat-list-main { font-weight: 600; }
+
+.pat-history-wrap { overflow-x: auto; }
+.pat-history th { font-size: 14px; padding: 8px 10px; }
+.pat-history td { padding: 12px 10px; white-space: nowrap; }
+
+/* ---------- окна ---------- */
+.pat-overlay { position: fixed; inset: 0; z-index: 100; background: rgba(31, 42, 68, 0.4); display: flex; align-items: center; justify-content: center; padding: 20px; }
+.pat-modal { background: var(--surface); border-radius: 16px; max-width: 100%; max-height: 92vh; display: flex; flex-direction: column; box-shadow: 0 20px 50px rgba(31, 42, 68, 0.28); font-size: 16px; }
+.pat-modal-head { display: flex; align-items: center; justify-content: space-between; padding: 20px 24px 6px; }
+.pat-modal-head h3 { margin: 0; font-size: 21px; }
+.pat-modal-body { padding: 12px 24px 20px; overflow-y: auto; }
+.pat-modal-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 16px 24px; border-top: 1px solid var(--border); }
+.pat-modal .btn { font-size: 16px; padding: 10px 20px; display: inline-flex; align-items: center; gap: 8px; }
+.pat-modal .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.pat-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
+.pat-field label { font-size: 15px; color: var(--text-muted); }
+.pat-input {
+  width: 100%; border: 1px solid var(--border); border-radius: 10px; padding: 11px 14px; font-size: 16px;
+  background: var(--surface); color: var(--text); outline: none;
+}
+.pat-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+.pat-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.pat-section { border-top: 1px solid var(--border); margin-top: 6px; padding-top: 16px; }
+.pat-check { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 600; margin-bottom: 16px; cursor: pointer; }
+.pat-check input { width: 20px; height: 20px; accent-color: var(--primary); }
+.pat-subtitle { font-weight: 600; margin: 4px 0 10px; }
+.pat-hint { background: var(--primary-soft); color: #3b4bc8; border-radius: 10px; padding: 10px 14px; margin: 0 0 16px; line-height: 1.4; }
+.pat-confirm-text { margin: 0 0 12px; line-height: 1.5; font-size: 16px; }
+.pat-confirm-list { margin: 0 0 8px; padding-left: 22px; line-height: 1.7; }
