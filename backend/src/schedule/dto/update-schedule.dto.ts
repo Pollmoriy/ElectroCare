@@ -1,4 +1,7 @@
-import { PartialType } from '@nestjs/mapped-types';
-import { CreateScheduleDto } from './create-schedule.dto.js';
-
-export class UpdateScheduleDto extends PartialType(CreateScheduleDto) {}
+/** Перенос / изменение записи. Передавайте только то, что меняется. */
+export class UpdateScheduleDto {
+  startsAt?: string;
+  durationMin?: number;
+  roomId?: number;
+  deviceId?: number | null;
+}
