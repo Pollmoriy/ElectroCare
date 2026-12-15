@@ -1,5 +1,5 @@
 // Единое место для запросов к backend (NestJS). Пока backend отдаёт заглушки.
-const API_URL = 'http://localhost:3000/api';
+export const API_URL = 'http://localhost:3000/api';
 
 export async function apiGet<T>(path: string): Promise<T> {
   const response = await fetch(`${API_URL}${path}`);
