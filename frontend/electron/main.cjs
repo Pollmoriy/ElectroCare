@@ -2,6 +2,9 @@
 const { app, BrowserWindow } = require('electron');
 const path = require('path');
 
+// Идентификатор приложения Windows
+app.setAppUserModelId('com.electrocare.app');
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1440,
@@ -10,7 +13,7 @@ function createWindow() {
     minHeight: 700,
     title: 'ElectroCare',
 
-    // Иконка приложения
+    // Иконка окна и панели задач
     icon: path.join(__dirname, 'icon.ico'),
 
     webPreferences: {
