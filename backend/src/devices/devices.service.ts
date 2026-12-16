@@ -322,6 +322,11 @@ export class DevicesService {
     return this.findOne(id);
   }
 
+  /** Перевести в «Время истекло» все процедуры, у которых таймер дошёл до нуля (нужно для уведомлений). */
+  async syncExpired(): Promise<void> {
+    await this.activeSessions();
+  }
+
   // ---------- внутренние помощники ----------
 
   private async getRow(id: number) {

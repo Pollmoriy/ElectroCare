@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom';
-import { Home, Users, CalendarDays, MonitorSmartphone, Settings, LogOut, Zap } from 'lucide-react';
+import { Home, Users, CalendarDays, MonitorSmartphone, Settings, Zap } from 'lucide-react';
 import './Layout.css';
 
 const MENU = [
@@ -31,11 +31,6 @@ export default function Sidebar() {
           </NavLink>
         ))}
       </nav>
-
-      <button className="sidebar-link sidebar-logout">
-        <LogOut size={18} />
-        Выйти
-      </button>
     </aside>
   );
 }
