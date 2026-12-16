@@ -1,8 +1,8 @@
 import { NavLink } from 'react-router-dom';
-import { Home, Users, CalendarDays, MonitorSmartphone, Settings, LogOut } from 'lucide-react';
+import { Home, Users, CalendarDays, MonitorSmartphone, Settings } from 'lucide-react';
 import logo from '../../assets/logo.png';
 import './Layout.css';
-//meow
+
 const MENU = [
   { to: '/', label: 'Главная', icon: Home },
   { to: '/patients', label: 'Пациенты', icon: Users },
@@ -38,11 +38,6 @@ export default function Sidebar() {
           </NavLink>
         ))}
       </nav>
-
-      <button className="sidebar-link sidebar-logout">
-        <LogOut size={18} />
-        Выйти
-      </button>
     </aside>
   );
 }
