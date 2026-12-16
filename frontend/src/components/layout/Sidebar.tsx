@@ -2,7 +2,7 @@ import { NavLink } from 'react-router-dom';
 import { Home, Users, CalendarDays, MonitorSmartphone, Settings, LogOut } from 'lucide-react';
 import logo from '../../assets/logo.png';
 import './Layout.css';
-
+//meow
 const MENU = [
   { to: '/', label: 'Главная', icon: Home },
   { to: '/patients', label: 'Пациенты', icon: Users },
