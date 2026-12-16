@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { db } from '../../prisma/db.js';
+import { assertWithinLimits } from '../settings/limits.js';
 import { CreatePatientDto } from './dto/create-patient.dto.js';
 import { UpdatePatientDto } from './dto/update-patient.dto.js';
 import { CreateCourseDto, UpdateCourseDto } from './dto/course.dto.js';
@@ -254,7 +255,7 @@ export class PatientsService {
     const birthDate = parseBirthDate(dto?.birthDate);
     await this.assertNoDuplicate(lastName, firstName, middleName, birthDate);
 
-    const courseData = dto.course ? this.courseValues(dto.course) : null;
+    const courseData = dto.course ? await this.courseValues(dto.course) : null;
     const createdById = await this.currentUserId();
 
     const id = await db.transaction(async (tx) => {
@@ -320,7 +321,7 @@ export class PatientsService {
 
   async createCourse(patientId: number, dto: CreateCourseDto): Promise<PatientCardDto> {
     await this.getRow(patientId);
-    const values = this.courseValues(dto);
+    const values = await this.courseValues(dto);
     const active = await db.orm.public.Course.where({ patientId, status: 'ACTIVE' }).first();
     if (active) {
       throw new ConflictException('У пациента уже есть активный курс. Завершите или прекратите его, затем назначьте новый.');
@@ -366,6 +367,8 @@ export class PatientsService {
       freqMaxHz: dto.freqMaxHz ?? course.freqMaxHz,
       durationMin: dto.durationMin ?? course.durationMin,
     });
+    // Пределы тока и таймера из «Настройки → Устройства»
+    await assertWithinLimits(params.currentMa, params.durationMin);
     const name = dto.name !== undefined ? (cleanName(dto.name, 'Название курса', true) as string) : course.name;
 
     await db.orm.public.Course.where({ id: courseId }).update({
@@ -395,7 +398,7 @@ export class PatientsService {
     );
   }
 
-  private courseValues(dto: CreateCourseDto) {
+  private async courseValues(dto: CreateCourseDto) {
     const name = dto?.name !== undefined ? (cleanName(dto.name, 'Название курса', true) as string) : DEFAULTS.name;
     const total = intInRange(dto?.totalProcedures, 'Количество процедур', 1, 100);
     const params = validateParams({
@@ -404,6 +407,8 @@ export class PatientsService {
       freqMaxHz: dto.freqMaxHz ?? DEFAULTS.freqMaxHz,
       durationMin: dto.durationMin ?? DEFAULTS.durationMin,
     });
+    // Пределы тока и таймера из «Настройки → Устройства»
+    await assertWithinLimits(params.currentMa, params.durationMin);
     return { name, totalProcedures: total, ...params };
   }
 

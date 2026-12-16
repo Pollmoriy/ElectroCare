@@ -4,7 +4,8 @@ import { SLOT_MIN, addMinutes, formatTime, isSameDay, minutesOfDay } from './dat
 import { appointmentView } from './statusMeta';
 import type { AppointmentDto } from './types';
 
-export const SLOT_H = 80; // высота одной получасовой клетки, px
+/** Высота одной клетки сетки, px: чем короче шаг, тем клетка ниже. */
+export const slotH = () => (SLOT_MIN === 15 ? 56 : SLOT_MIN === 60 ? 100 : 80);
 
 interface Placed {
   a: AppointmentDto;
@@ -66,6 +67,8 @@ interface Props {
 
 /** Одна колонка времени (кабинет в режиме «День» или день недели в режиме «Неделя»). */
 export default function TimeColumn({ day, items, startHour, endHour, now, selectedId, showRoom, onSelect, onSlot }: Props) {
+  const SLOT_H = slotH();
+  const perHour = 60 / SLOT_MIN;
   const [hover, setHover] = useState<number | null>(null);
   const slots = ((endHour - startHour) * 60) / SLOT_MIN;
   const baseMin = startHour * 60;
@@ -94,7 +97,7 @@ export default function TimeColumn({ day, items, startHour, endHour, now, select
       onClick={() => hover !== null && onSlot(slotStart(hover))}
     >
       {Array.from({ length: slots }, (_, i) => (
-        <div key={i} className={`sch-slot${i % 2 === 0 ? ' is-hour' : ''}${isPast(i) ? ' is-past' : ''}`} style={{ height: SLOT_H }} />
+        <div key={i} className={`sch-slot${i % perHour === 0 ? ' is-hour' : ''}${isPast(i) ? ' is-past' : ''}`} style={{ height: SLOT_H }} />
       ))}
 
       {hover !== null && (

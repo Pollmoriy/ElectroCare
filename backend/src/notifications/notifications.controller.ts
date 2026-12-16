@@ -1,34 +1,35 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post } from '@nestjs/common';
 import { NotificationsService } from './notifications.service.js';
-import { CreateNotificationDto } from './dto/create-notification.dto.js';
-import { UpdateNotificationDto } from './dto/update-notification.dto.js';
 
+// Адреса: /api/notifications/...
 @Controller('notifications')
 export class NotificationsController {
-  constructor(private readonly notificationsService: NotificationsService) {}
-
-  @Post()
-  create(@Body() createNotificationDto: CreateNotificationDto) {
-    return this.notificationsService.create(createNotificationDto);
-  }
+  constructor(private readonly notifications: NotificationsService) {}
 
   @Get()
-  findAll() {
-    return this.notificationsService.findAll();
+  list() {
+    return this.notifications.list();
   }
 
-  @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.notificationsService.findOne(+id);
+  @Delete()
+  clear() {
+    return this.notifications.clear();
   }
 
-  @Patch(':id')
-  update(@Param('id') id: string, @Body() updateNotificationDto: UpdateNotificationDto) {
-    return this.notificationsService.update(+id, updateNotificationDto);
+  @Post('read-all')
+  readAll() {
+    return this.notifications.markAllRead();
   }
 
-  @Delete(':id')
-  remove(@Param('id') id: string) {
-    return this.notificationsService.remove(+id);
+  /** Общий переключатель колокольчика: { "enabled": true | false } */
+  @Patch('settings')
+  setEnabled(@Body() body: { enabled?: unknown }) {
+    if (typeof body?.enabled !== 'boolean') throw new BadRequestException('Нужно значение enabled: true или false');
+    return this.notifications.setEnabled(body.enabled);
+  }
+
+  @Patch(':id/read')
+  read(@Param('id', ParseIntPipe) id: number) {
+    return this.notifications.markRead(id);
   }
 }

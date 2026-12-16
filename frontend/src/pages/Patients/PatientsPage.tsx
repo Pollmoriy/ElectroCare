@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Plus, Search } from 'lucide-react';
 import { usePatients } from './usePatients';
 import PatientsTable from './PatientsTable';
@@ -36,7 +37,16 @@ export default function PatientsPage() {
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
+  const [searchParams, setSearchParams] = useSearchParams();
   const [openId, setOpenId] = useState<number | null>(null); // открытая карточка
+
+  // Поиск в верхней панели ведёт сюда: /patients?open=ID → сразу открываем карточку этого пациента
+  const openParam = Number(searchParams.get('open')) || null;
+  useEffect(() => {
+    if (openParam === null) return;
+    setOpenId(openParam);
+    setSearchParams({}, { replace: true }); // чтобы «Назад» из карточки не открывал её заново
+  }, [openParam, setSearchParams]);
   const [modal, setModal] = useState<Modal>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);

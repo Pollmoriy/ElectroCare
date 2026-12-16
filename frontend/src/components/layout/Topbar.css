@@ -1,0 +1,18 @@
+/* Поиск пациентов в верхней панели */
+.tsearch { position: relative; width: 360px; }
+.tsearch .topbar-search { width: 100%; }
+.tsearch .topbar-search:focus-within { border-color: var(--primary); background: var(--surface); }
+.tsearch-clear { display: inline-flex; border: none; background: none; color: var(--text-muted); padding: 2px; border-radius: 50%; }
+.tsearch-clear:hover { color: var(--text); background: var(--border); }
+
+.tsearch-panel {
+  position: absolute; top: calc(100% + 8px); left: 0; right: 0; padding: 6px; z-index: 60;
+  max-height: 420px; overflow-y: auto;
+}
+.tsearch-item {
+  display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; padding: 9px 12px;
+  background: none; border: none; border-radius: 10px; color: var(--text);
+}
+.tsearch-item span { color: var(--text-muted); font-size: 12.5px; }
+.tsearch-item.is-active { background: var(--primary-soft); }
+.tsearch-empty { padding: 14px 12px; color: var(--text-muted); font-size: 13px; }
