@@ -1,5 +1,4 @@
 import { NavLink } from 'react-router-dom';
-import { Home, Users, CalendarDays, MonitorSmartphone, Settings, Zap } from 'lucide-react';
 import './Layout.css';
 
 const MENU = [
@@ -14,7 +13,13 @@ export default function Sidebar() {
   return (
     <aside className="sidebar">
       <div className="sidebar-logo">
-        <Zap size={22} color="var(--primary)" />
+        <img
+          src={logo}
+          alt="ElectroCare"
+          width={22}
+          height={22}
+          style={{ objectFit: 'contain', flexShrink: 0 }}
+        />
         <span>ElectroCare</span>
       </div>
 
