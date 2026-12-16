@@ -1,4 +1,6 @@
 import { NavLink } from 'react-router-dom';
+import { Home, Users, CalendarDays, MonitorSmartphone, Settings } from 'lucide-react';
+import logo from '../../assets/logo.png';
 import './Layout.css';
 
 const MENU = [
