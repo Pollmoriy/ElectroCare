@@ -9,6 +9,10 @@ function createWindow() {
     minWidth: 1200,
     minHeight: 700,
     title: 'ElectroCare',
+
+    // Иконка приложения
+    icon: path.join(__dirname, 'icon.ico'),
+
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -24,8 +28,18 @@ function createWindow() {
   }
 }
 
-app.whenReady().then(createWindow);
+app.whenReady().then(() => {
+  createWindow();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      createWindow();
+    }
+  });
+});
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
+  if (process.platform !== 'darwin') {
+    app.quit();
+  }
 });
