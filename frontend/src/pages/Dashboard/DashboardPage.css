@@ -1,1 +1,192 @@
-/* Стили страницы «Главная» */
+/* Стили Главной. Цвета — из styles/variables.css. Классы начинаются с dash-, чтобы не пересекаться с другими страницами. */
+
+.dash-page { font-size: 16px; }
+.dash-page .page-title { font-size: 32px; }
+.dash-page .page-subtitle { font-size: 16px; margin-bottom: 0; }
+.dash-page .btn { font-size: 16px; padding: 10px 18px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.dash-page .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.dash-page .btn-green { background: var(--green); border-color: var(--green); color: #fff; font-weight: 600; }
+.dash-page .btn-green:hover:not(:disabled) { filter: brightness(0.95); }
+.dash-page .btn-danger-outline { color: var(--red); border-color: #f1c0c2; }
+.dash-page .btn-danger-outline:hover:not(:disabled) { background: var(--red-soft); }
+.dash-page .badge { font-size: 14px; padding: 4px 12px; white-space: nowrap; }
+.dash-page .badge-teal { background: var(--teal-soft); color: var(--teal); }
+.dash-muted { color: var(--text-muted); }
+.dash-nowrap { white-space: nowrap; }
+
+/* ---------- шапка и дата ---------- */
+.dash-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 18px; flex-wrap: wrap; }
+.dash-date { display: flex; align-items: center; gap: 6px; }
+.dash-datepicker { position: relative; }
+.dash-date-label {
+  display: inline-flex; align-items: center; gap: 10px; cursor: pointer; font-size: 16px; color: var(--text);
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 9px 16px; font-weight: 600;
+}
+.dash-date-label:hover, .dash-date-label[aria-expanded='true'] { border-color: var(--primary); }
+.dash-cal {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 60; width: 344px; padding: 14px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 12px 34px rgba(31, 42, 68, 0.2);
+}
+.dash-cal-head { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
+.dash-cal-head .dash-icon-btn { font-size: 24px; line-height: 1; width: 36px; height: 36px; flex: none; }
+.dash-cal-head select:first-of-type { flex: 1.6; }
+.dash-cal-head select {
+  flex: 1; min-width: 0; font-size: 16px; font-weight: 600; padding: 7px 6px; border: 1px solid var(--border);
+  border-radius: 8px; background: var(--surface); color: var(--text);
+}
+.dash-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+.dash-cal-wd { font-size: 14px; color: var(--text-muted); padding: 6px 0; }
+.dash-cal-day { border: none; background: none; height: 40px; border-radius: 10px; font-size: 16px; color: var(--text); font-variant-numeric: tabular-nums; }
+.dash-cal-day:hover { background: var(--primary-soft); }
+.dash-cal-day.is-out { color: #b4bdd1; }
+.dash-cal-day.is-today { box-shadow: inset 0 0 0 2px var(--primary-soft); font-weight: 700; }
+.dash-cal-day.is-selected { background: var(--primary); color: #fff; font-weight: 700; }
+.dash-cal-today { width: 100%; margin-top: 10px; padding: 10px; border: 1px solid var(--border); background: var(--surface); border-radius: 10px; font-size: 16px; color: var(--primary); font-weight: 600; }
+.dash-cal-today:hover { background: var(--primary-soft); }
+.dash-icon-btn { border: none; background: none; color: var(--text-muted); padding: 7px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; }
+.dash-icon-btn:hover:not(:disabled) { background: var(--bg); color: var(--text); }
+.dash-icon-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.dash-icon-btn.is-round { border: 1px solid var(--border); background: var(--surface); border-radius: 50%; width: 40px; height: 40px; color: var(--text); }
+.dash-icon-btn.is-round:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
+.dash-icon-btn.is-green { background: var(--green); border-color: var(--green); color: #fff; }
+.dash-icon-btn.is-green:hover:not(:disabled) { background: var(--green); color: #fff; filter: brightness(0.95); }
+
+/* ---------- сообщения ---------- */
+.dash-banner { border-radius: 10px; padding: 12px 16px; margin-bottom: 14px; line-height: 1.4; }
+.dash-banner.is-error { background: var(--red-soft); color: #b3272c; border: 1px solid #f6c9cb; }
+.dash-banner.is-ok { background: var(--green-soft); color: #1c7a48; border: 1px solid #bfe8d2; font-weight: 600; }
+.dash-banner.is-info { background: var(--primary-soft); color: #3b4bc8; border: 1px solid #d5d9fb; }
+
+/* «Время истекло» — самое заметное на экране */
+.dash-attn { background: #fff4f0; border: 1px solid #f6c9bd; border-left: 6px solid var(--red); border-radius: var(--radius); padding: 16px 20px; margin-bottom: 18px; box-shadow: var(--shadow); }
+.dash-attn-title { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 19px; font-weight: 700; color: #b3272c; }
+.dash-attn-title span { font-size: 15px; font-weight: 400; color: var(--text-muted); }
+.dash-attn ul { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.dash-attn li { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; background: #fff; border: 1px solid #f3d7ce; border-radius: 12px; padding: 10px 14px; }
+.dash-attn-who { border: none; background: none; text-align: left; display: flex; flex-direction: column; padding: 0; color: var(--text); font-size: 17px; }
+.dash-attn-who span { font-size: 15px; color: var(--text-muted); }
+.dash-attn-who:hover b { text-decoration: underline; }
+
+/* ---------- карточки с числами ---------- */
+.dash-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin-bottom: 20px; }
+.dash-stat {
+  display: flex; align-items: center; gap: 14px; text-align: left; border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 16px 18px; background: var(--surface); color: var(--text); box-shadow: var(--shadow); transition: transform 0.12s, box-shadow 0.12s;
+}
+.dash-stat:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(60, 80, 140, 0.12); }
+.dash-stat-icon { width: 48px; height: 48px; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.dash-stat-body { display: flex; flex-direction: column; min-width: 0; }
+.dash-stat-body strong { font-size: 32px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.dash-stat-label { font-size: 15px; color: var(--text-muted); line-height: 1.25; }
+.dash-stat-hint { font-size: 14px; color: var(--red); font-weight: 600; }
+.dash-stat-blue .dash-stat-icon { background: var(--primary-soft); color: var(--primary); }
+.dash-stat-violet .dash-stat-icon { background: #f0eafd; color: #7b5cd6; }
+.dash-stat-teal .dash-stat-icon { background: var(--teal-soft); color: var(--teal); }
+.dash-stat-orange .dash-stat-icon { background: var(--orange-soft); color: var(--orange); }
+.dash-stat-green .dash-stat-icon { background: var(--green-soft); color: var(--green); }
+
+/* ---------- сетка ---------- */
+.dash-grid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 20px; align-items: start; }
+.dash-col { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.dash-block { padding: 20px 22px; }
+.dash-block-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+.dash-block-head h2 { margin: 0; font-size: 20px; display: flex; align-items: center; gap: 10px; }
+.dash-block-tools { display: flex; align-items: center; gap: 12px; }
+.dash-link { border: none; background: none; color: var(--primary); font-size: 16px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; padding: 4px 0; }
+.dash-link:hover { text-decoration: underline; }
+.dash-panel .dash-block-head { flex-wrap: nowrap; }
+.dash-panel .dash-block-head h2 { white-space: nowrap; }
+.dash-h2-small { font-size: 15px; font-weight: 600; }
+.dash-live-dot { width: 11px; height: 11px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 4px var(--green-soft); }
+.dash-empty { text-align: center; padding: 28px 12px; color: var(--text); }
+.dash-empty p { margin: 0 0 8px; font-size: 17px; }
+.dash-empty .btn { margin-top: 8px; }
+
+.dash-seg { display: inline-flex; background: var(--bg); border-radius: 10px; padding: 3px; }
+.dash-seg button { border: none; background: none; padding: 7px 14px; border-radius: 8px; font-size: 15px; color: var(--text-muted); }
+.dash-seg button.is-active { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: var(--shadow); }
+
+/* ---------- таблицы ---------- */
+.dash-table { width: 100%; border-collapse: collapse; }
+.dash-table th { text-align: left; font-weight: 600; font-size: 15px; color: var(--text-muted); padding: 8px 10px; border-bottom: 1px solid var(--border); }
+.dash-table td { padding: 12px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.dash-table tbody tr:last-child td { border-bottom: none; }
+.dash-row { cursor: pointer; transition: background 0.12s; }
+.dash-row:hover { background: #f7f8ff; }
+.dash-row.is-selected { background: var(--primary-soft); }
+.dash-row.is-alert { background: #fff4f0; }
+.dash-row.is-alert.is-selected { background: #ffe9e3; }
+.dash-row.is-static { cursor: default; }
+.dash-row.is-static:hover { background: none; }
+.dash-row.is-next td:first-child { box-shadow: inset 4px 0 0 var(--primary); }
+.dash-row.is-muted { opacity: 0.55; }
+.dash-name { font-weight: 600; font-size: 17px; }
+.dash-sub { font-size: 15px; color: var(--text-muted); }
+.dash-sub.is-warn { color: #b8650a; font-weight: 600; }
+.dash-time { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; width: 64px; }
+.dash-clock { font-weight: 700; font-size: 18px; font-variant-numeric: tabular-nums; }
+.dash-clock.is-red { color: var(--red); }
+.dash-clock.is-orange { color: var(--orange); }
+.dash-actions { width: 56px; text-align: right; }
+
+/* ---------- панель выбранного аппарата ---------- */
+.dash-panel-main { display: flex; align-items: center; gap: 18px; margin-bottom: 14px; }
+.dash-panel-info { display: grid; grid-template-columns: auto; gap: 2px 0; margin: 0; min-width: 0; }
+.dash-panel-info dt { font-size: 14px; color: var(--text-muted); margin-top: 8px; }
+.dash-panel-info dt:first-child { margin-top: 0; }
+.dash-panel-info dd { margin: 0; font-weight: 600; }
+.dash-panel-patient { font-size: 19px; }
+
+.dash-ring { position: relative; width: 150px; height: 150px; flex: none; }
+.dash-ring svg { display: block; }
+.dash-ring-track { fill: none; stroke: #e7ecf8; stroke-width: 12; }
+.dash-ring-bar { fill: none; stroke: var(--primary); stroke-width: 12; stroke-linecap: round; transition: stroke-dashoffset 0.9s linear; }
+.dash-ring-orange .dash-ring-bar { stroke: var(--orange); }
+.dash-ring-red .dash-ring-bar { stroke: var(--red); }
+.dash-ring-gray .dash-ring-bar { stroke: #b8c2d9; }
+.dash-ring-text { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.dash-ring-text strong { font-size: 30px; font-variant-numeric: tabular-nums; }
+.dash-ring-text span { font-size: 14px; color: var(--text-muted); text-align: center; max-width: 100px; line-height: 1.2; }
+.dash-ring-red .dash-ring-text strong { color: var(--red); }
+
+.dash-params { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--bg); border-radius: 12px; padding: 12px 6px; margin-bottom: 14px; }
+.dash-params div { display: flex; flex-direction: column; align-items: center; gap: 2px; border-left: 1px solid var(--border); }
+.dash-params div:first-child { border-left: none; }
+.dash-params span { font-size: 14px; color: var(--text-muted); }
+.dash-params b { font-size: 17px; white-space: nowrap; }
+.dash-panel-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.dash-wide { width: 100%; }
+.dash-panel-note { margin: 0 0 12px; line-height: 1.45; color: var(--text-muted); }
+.dash-panel-note.is-red { color: #b3272c; font-weight: 600; }
+
+/* ---------- список устройств ---------- */
+.dash-devlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.dash-devlist button {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left;
+  border: 1px solid transparent; background: none; border-radius: 12px; padding: 10px 12px; color: var(--text); font-size: 16px;
+}
+.dash-devlist button:hover { background: #f7f8ff; }
+.dash-devlist button.is-selected { background: var(--primary-soft); border-color: #d5d9fb; }
+.dash-devlist-text { display: flex; flex-direction: column; min-width: 0; }
+.dash-devlist-text b { font-size: 17px; }
+.dash-devlist-text .dash-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dash-devlist-state { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex: none; }
+.dash-clock-sm { font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; }
+
+/* ---------- окно подтверждения ---------- */
+.dash-overlay { position: fixed; inset: 0; z-index: 100; background: rgba(31, 42, 68, 0.4); display: flex; align-items: center; justify-content: center; padding: 20px; }
+.dash-modal { background: var(--surface); border-radius: 16px; width: 480px; max-width: 100%; box-shadow: 0 20px 50px rgba(31, 42, 68, 0.28); font-size: 16px; }
+.dash-modal-head { display: flex; align-items: center; justify-content: space-between; padding: 20px 24px 6px; }
+.dash-modal-head h3 { margin: 0; font-size: 21px; }
+.dash-modal-body { padding: 12px 24px 20px; }
+.dash-modal-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 16px 24px; border-top: 1px solid var(--border); }
+.dash-modal .btn { font-size: 16px; padding: 10px 20px; }
+.dash-confirm-text { margin: 0; line-height: 1.55; }
+
+/* Узкое окно (от 1200 px): карточки с числами в две строки, список устройств поуже */
+@media (max-width: 1360px) {
+  .dash-stat-icon { display: none; }
+  .dash-stats { gap: 10px; }
+  .dash-stat { padding: 14px 16px; }
+  .dash-grid { grid-template-columns: minmax(0, 1fr) 360px; }
+}
