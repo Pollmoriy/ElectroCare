@@ -9,6 +9,7 @@ import { addDays, addMonths, formatPeriod, formatTime, nextSlot, rangeFor, start
 import { scheduleApi } from './scheduleApi';
 import { LEGEND } from './statusMeta';
 import { useSchedule } from './useSchedule';
+import { useScheduleSettings } from './useScheduleSettings';
 import type { AppointmentDto, ViewMode } from './types';
 import './SchedulePage.css';
 
@@ -26,6 +27,7 @@ const VIEWS: { id: ViewMode; label: string }[] = [
 // Страница «Расписание»: календарь (день / неделя / месяц), запись пациента, перенос и отмена.
 export default function SchedulePage() {
   const navigate = useNavigate();
+  useScheduleSettings(); // интервал сетки и формат времени из «Настройки»
   const [view, setView] = useState<ViewMode>('day');
   const [date, setDate] = useState(() => startOfDay(new Date()));
   const [selectedId, setSelectedId] = useState<number | null>(null);

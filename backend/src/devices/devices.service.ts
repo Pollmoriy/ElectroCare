@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { db } from '../../prisma/db.js';
+import { assertWithinLimits } from '../settings/limits.js';
 import { CreateDeviceDto } from './dto/create-device.dto.js';
 import { UpdateDeviceDto } from './dto/update-device.dto.js';
 import { AssignDto, StartSessionDto } from './dto/session-actions.dto.js';
@@ -239,7 +240,7 @@ export class DevicesService {
       freqMaxHz: dto.freqMaxHz ?? appt.course!.freqMaxHz,
       durationSec: Math.round((dto.durationMin ?? appt.course!.durationMin) * 60),
     };
-    this.validateParams(params);
+    await this.validateParams(params);
 
     const now = new Date();
     await db.transaction(async (tx) => {
@@ -334,10 +335,12 @@ export class DevicesService {
     if (same && same.id !== exceptId) throw new ConflictException(`Код «${code}» уже занят`);
   }
 
-  private validateParams(p: { currentMa: number; freqMinHz: number; freqMaxHz: number; durationSec: number }) {
+  private async validateParams(p: { currentMa: number; freqMinHz: number; freqMaxHz: number; durationSec: number }) {
     if (!(p.currentMa > 0 && p.currentMa <= 50)) throw new BadRequestException('Ток должен быть от 0 до 50 мА');
     if (!(p.freqMinHz > 0 && p.freqMinHz < p.freqMaxHz)) throw new BadRequestException('Неверный диапазон частот');
     if (!(p.durationSec >= 60 && p.durationSec <= 60 * 60)) throw new BadRequestException('Время — от 1 до 60 минут');
+    // Пределы тока и таймера из «Настройки → Устройства» (врач может ужесточить аппаратные границы)
+    await assertWithinLimits(p.currentMa, p.durationSec / 60);
   }
 
   /** Все незавершённые процедуры. Если таймер уже истёк — переводим в «Время истекло». */

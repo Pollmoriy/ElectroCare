@@ -1,6 +1,14 @@
 // Помощники для работы с датами. Неделя начинается с понедельника.
 
-export const SLOT_MIN = 30; // шаг сетки расписания, минут
+// Шаг сетки и формат времени берутся из «Настройки → Параметры приложения».
+// Значения «живые»: после applyScheduleSettings все страницы расписания видят новые.
+export let SLOT_MIN = 30; // шаг сетки расписания, минут (15, 30 или 60)
+export let TIME_FORMAT: '24h' | '12h' = '24h';
+
+export function applyScheduleSettings(slotMin: number, timeFormat: string) {
+  SLOT_MIN = [15, 30, 60].includes(slotMin) ? slotMin : 30;
+  TIME_FORMAT = timeFormat === '12h' ? '12h' : '24h';
+}
 export const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 
 const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
@@ -37,10 +45,20 @@ export function addMonths(d: Date, n: number): Date {
 export const isSameDay = (a: Date, b: Date) =>
   a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
-/** «09:30» */
+/** «09:30» или «9:30 AM» — как выбрано в настройках */
 export const formatTime = (d: Date | string) => {
   const x = typeof d === 'string' ? new Date(d) : d;
+  if (TIME_FORMAT === '12h') {
+    const h = x.getHours() % 12 === 0 ? 12 : x.getHours() % 12;
+    return `${h}:${pad(x.getMinutes())} ${x.getHours() < 12 ? 'AM' : 'PM'}`;
+  }
   return `${pad(x.getHours())}:${pad(x.getMinutes())}`;
+};
+
+/** Подпись часа на шкале времени: «09:00» или «9 AM» */
+export const formatHour = (h: number) => {
+  if (TIME_FORMAT === '12h') return `${h % 12 === 0 ? 12 : h % 12} ${h % 24 < 12 ? 'AM' : 'PM'}`;
+  return `${pad(h % 24)}:00`;
 };
 
 export const minutesOfDay = (d: Date) => d.getHours() * 60 + d.getMinutes();
@@ -51,7 +69,7 @@ export const addMinutes = (d: Date, min: number) => new Date(d.getTime() + min *
 export const toDateInput = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
 /** Значение для <input type="time"> — «09:30» */
-export const toTimeInput = (d: Date) => formatTime(d);
+export const toTimeInput = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`; // поле ввода всегда 24-часовое
 
 /** Дата + время из двух полей ввода → Date (по местному времени). */
 export function fromInputs(date: string, time: string): Date {

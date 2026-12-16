@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { WEEKDAYS, addDays, isSameDay, minutesOfDay, startOfWeek } from './dateUtils';
-import TimeColumn, { SLOT_H } from './TimeColumn';
+import { SLOT_MIN, WEEKDAYS, addDays, formatHour, isSameDay, minutesOfDay, startOfWeek } from './dateUtils';
+import TimeColumn, { slotH } from './TimeColumn';
 import type { AppointmentDto, RoomDto } from './types';
 
 interface Props {
@@ -14,8 +14,6 @@ interface Props {
   onSlot: (start: Date, roomId: number | null) => void;
   onPickDay: (d: Date) => void;
 }
-
-const pad = (n: number) => String(n).padStart(2, '0');
 
 /** Сетка времени: в режиме «День» колонки — кабинеты, в режиме «Неделя» — дни недели. */
 export default function TimeGrid({ mode, date, now, rooms, appointments, selectedId, onSelect, onSlot, onPickDay }: Props) {
@@ -60,7 +58,7 @@ export default function TimeGrid({ mode, date, now, rooms, appointments, selecte
     const showsToday = mode === 'day' ? isSameDay(date, now) : days.some((d) => isSameDay(d, now));
     if (showsToday) targetMin = Math.max(startHour * 60, minutesOfDay(now) - 60);
     else if (earliest !== null) targetMin = Math.max(startHour * 60, earliest - 30);
-    el.scrollTop = ((targetMin - startHour * 60) / 30) * SLOT_H;
+    el.scrollTop = ((targetMin - startHour * 60) / SLOT_MIN) * slotH();
     // только при смене дня/режима — иначе страница «прыгала» бы при каждом обновлении
   }, [mode, dayKey]);
 
@@ -68,10 +66,11 @@ export default function TimeGrid({ mode, date, now, rooms, appointments, selecte
     return <div className="sch-empty">В базе нет кабинетов — добавьте кабинеты, чтобы вести расписание.</div>;
   }
 
-  const hours = Array.from({ length: (endHour - startHour) * 2 }, (_, i) => {
-    const total = startHour * 60 + i * 30;
-    return i % 2 === 0 ? `${pad(Math.floor(total / 60))}:00` : '';
-  });
+  const SLOT_H = slotH();
+  const perHour = 60 / SLOT_MIN;
+  const hours = Array.from({ length: (endHour - startHour) * perHour }, (_, i) =>
+    i % perHour === 0 ? formatHour(startHour + i / perHour) : '',
+  );
 
   return (
     <div className="sch-grid-wrap">
