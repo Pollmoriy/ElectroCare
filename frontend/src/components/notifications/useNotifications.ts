@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { playBeep, showSystemNotification } from './alerts';
+import { playAlert, showSystemNotification } from './alerts';
 import { notificationsApi } from './notificationsApi';
 import { KIND_TITLE, type NotificationItem, type NotificationsData } from './types';
 
@@ -34,7 +34,8 @@ export function useNotifications() {
             setTimeout(() => dismissToast(n.id), TOAST_MS);
             showSystemNotification(KIND_TITLE[n.kind], n.message);
           });
-          if (next.soundEnabled) playBeep();
+          // звук зависит от самого важного нового события: истёкший таймер громче и настойчивее пропуска
+          if (next.soundEnabled) void playAlert(fresh.some((n) => n.kind === 'TIMER_FINISHED') ? 'TIMER_FINISHED' : 'MISSED');
         }
       }
       setData(next);
