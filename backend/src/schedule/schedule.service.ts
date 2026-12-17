@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { db } from '../../prisma/db.js';
+import { getLimits } from '../settings/limits.js';
 import { CreateScheduleDto } from './dto/create-schedule.dto.js';
 import { UpdateScheduleDto } from './dto/update-schedule.dto.js';
 import type {
@@ -18,8 +19,10 @@ const COUNTED = ['COMPLETED', 'SCHEDULED', 'IN_PROGRESS'] as const;
 const VISIBLE = ['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'MISSED'] as const;
 const ACTIVE_SESSION = ['WAITING', 'CONNECTING', 'READY', 'RUNNING', 'PAUSED', 'TIME_EXPIRED'] as const;
 
-const MIN_DURATION = 5;
-const MAX_DURATION = 120;
+// Запись «просрочена»: время прошло, а процедура так и не началась (пациент не пришёл)
+const PRE_START = ['WAITING', 'CONNECTING', 'READY'] as const;
+const isStale = (a: { status: string; startsAt: Date; durationMin: number }) =>
+  a.status === 'SCHEDULED' && a.startsAt.getTime() + a.durationMin * 60000 < Date.now();
 
 type PatientRow = { id: number; lastName: string; firstName: string; middleName: string | null };
 
@@ -94,7 +97,11 @@ export class ScheduleService {
     ]);
 
     const booked = new Map<number, number>();
-    for (const a of counted) booked.set(a.courseId, (booked.get(a.courseId) ?? 0) + 1);
+    for (const a of counted) {
+      if (isStale(a)) continue; // просроченная запись номер процедуры не занимает
+      booked.set(a.courseId, (booked.get(a.courseId) ?? 0) + 1);
+    }
+    const limits = await getLimits();
 
     const options: PatientOptionDto[] = [];
     for (const p of patients) {
@@ -118,6 +125,7 @@ export class ScheduleService {
       patients: options,
       rooms: rooms.map((r) => ({ id: r.id, name: r.name })),
       devices: devices.map((d) => ({ id: d.id, name: d.name, code: d.code, roomId: d.roomId })),
+      limits: { minDurationMin: limits.minDurationMin, maxDurationMin: limits.maxDurationMin },
     };
   }
 
@@ -132,11 +140,13 @@ export class ScheduleService {
     if (!patient) throw new NotFoundException('Пациент не найден');
 
     const course = await this.pickCourse(dto.patientId, dto.courseId);
-    const durationMin = this.checkDuration(dto.durationMin ?? course.durationMin);
+    const durationMin = await this.checkDuration(dto.durationMin ?? course.durationMin);
 
-    const used = await db.orm.public.Appointment.where({ courseId: course.id })
-      .where((a) => a.status.in([...COUNTED]))
-      .all();
+    const used = (
+      await db.orm.public.Appointment.where({ courseId: course.id })
+        .where((a) => a.status.in([...COUNTED]))
+        .all()
+    ).filter((a) => !isStale(a)); // просроченные записи («не пришёл») в счёт курса не идут
     if (used.length >= course.totalProcedures) {
       throw new ConflictException('Все процедуры этого курса уже назначены');
     }
@@ -156,18 +166,20 @@ export class ScheduleService {
       procedureNumber: used.length + 1,
       status: 'SCHEDULED',
     });
+    // Пациента перезаписали: старые просроченные записи этого курса помечаем «Пропущено» и освобождаем аппарат
+    await this.markMissed(course.id, created.id);
     await this.renumber(course.id);
     return this.getDto(created.id);
   }
 
   async update(id: number, dto: UpdateScheduleDto): Promise<AppointmentDto> {
     const appt = await this.getRow(id);
-    if (appt.status !== 'SCHEDULED') {
-      throw new ConflictException('Изменить можно только запланированную запись');
+    if (appt.status !== 'SCHEDULED' && appt.status !== 'MISSED') {
+      throw new ConflictException('Изменить можно только запланированную или пропущенную запись');
     }
 
     const startsAt = dto.startsAt !== undefined ? this.parseDate(dto.startsAt, 'startsAt') : appt.startsAt;
-    const durationMin = this.checkDuration(dto.durationMin ?? appt.durationMin);
+    const durationMin = await this.checkDuration(dto.durationMin ?? appt.durationMin);
     const roomId = dto.roomId ?? appt.roomId;
     const deviceId = dto.deviceId === undefined ? appt.deviceId : dto.deviceId;
 
@@ -181,7 +193,14 @@ export class ScheduleService {
       excludeId: id,
     });
 
-    await db.orm.public.Appointment.where({ id }).update({ startsAt, durationMin, roomId, deviceId });
+    await this.releaseWaiting(id); // прежняя «заготовка» процедуры на старом аппарате больше не нужна
+    await db.orm.public.Appointment.where({ id }).update({
+      startsAt,
+      durationMin,
+      roomId,
+      deviceId,
+      ...(appt.status === 'MISSED' ? { status: 'SCHEDULED' as const } : {}), // перезаписали пропущенную
+    });
     await this.renumber(appt.courseId);
     return this.getDto(id);
   }
@@ -195,6 +214,7 @@ export class ScheduleService {
     if (appt.status !== 'SCHEDULED') {
       throw new ConflictException('Отменить можно только запланированную запись');
     }
+    await this.releaseWaiting(id);
     await db.orm.public.Appointment.where({ id }).update({ status: 'CANCELED' });
     await this.renumber(appt.courseId);
     return this.getDto(id);
@@ -208,11 +228,33 @@ export class ScheduleService {
     return d;
   }
 
-  private checkDuration(min: number): number {
-    if (!Number.isInteger(min) || min < MIN_DURATION || min > MAX_DURATION) {
-      throw new BadRequestException(`Длительность — от ${MIN_DURATION} до ${MAX_DURATION} минут`);
+  /** Длительность записи должна укладываться в пределы из «Настройки → Устройства» — иначе процедуру не запустить. */
+  private async checkDuration(min: number): Promise<number> {
+    const l = await getLimits();
+    if (!Number.isInteger(min) || min < l.minDurationMin || min > l.maxDurationMin) {
+      throw new BadRequestException(
+        `Длительность процедуры — от ${l.minDurationMin} до ${l.maxDurationMin} мин (пределы задаются в «Настройки → Устройства»)`,
+      );
     }
     return min;
+  }
+
+  /** Удаляем «заготовки» процедур записи, которые так и не запускались, — они держали аппарат за пациентом. */
+  private async releaseWaiting(appointmentId: number) {
+    const rows = await db.orm.public.Session.where({ appointmentId })
+      .where((s) => s.status.in([...PRE_START]))
+      .all();
+    for (const s of rows) await db.orm.public.Session.where({ id: s.id }).delete();
+  }
+
+  /** Просроченные записи курса → «Пропущено», аппарат освобождается. */
+  private async markMissed(courseId: number, exceptId: number) {
+    const rows = await db.orm.public.Appointment.where({ courseId }).where({ status: 'SCHEDULED' }).all();
+    for (const a of rows) {
+      if (a.id === exceptId || !isStale(a)) continue;
+      await this.releaseWaiting(a.id);
+      await db.orm.public.Appointment.where({ id: a.id }).update({ status: 'MISSED', deviceId: null });
+    }
   }
 
   private assertNotPast(startsAt: Date, durationMin: number) {
@@ -278,6 +320,7 @@ export class ScheduleService {
       .all();
     let n = 1;
     for (const r of rows) {
+      if (isStale(r)) continue;
       if (r.procedureNumber !== n) {
         await db.orm.public.Appointment.where({ id: r.id }).update({ procedureNumber: n });
       }

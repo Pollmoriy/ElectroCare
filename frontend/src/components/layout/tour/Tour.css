@@ -1,0 +1,70 @@
+/* Обучение: затемнение, подсветка и подсказки. Цвета — из styles/variables.css */
+
+/* ---------- кнопка в верхней панели ---------- */
+.tour-btn {
+  display: inline-flex; align-items: center; gap: 10px; height: 46px; padding: 0 16px 0 12px; border-radius: 12px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--primary); font-size: 16px; font-weight: 600; position: relative;
+}
+.tour-btn:hover { background: var(--primary-soft); }
+.tour-btn-icon { position: relative; display: inline-flex; }
+.tour-q {
+  position: absolute; right: -9px; top: -9px; width: 17px; height: 17px; border-radius: 50%; background: var(--primary); color: #fff;
+  font-size: 12px; font-style: normal; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; border: 2px solid var(--surface); box-sizing: content-box;
+}
+.tour-btn.is-new { animation: tour-btn-pulse 2.2s ease-in-out infinite; border-color: var(--primary); }
+@keyframes tour-btn-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(91, 108, 240, 0.45); } 50% { box-shadow: 0 0 0 8px rgba(91, 108, 240, 0); } }
+
+/* ---------- затемнение и подсвеченное место ---------- */
+.tour { position: fixed; inset: 0; z-index: 1000; font-size: 18px; }
+.tour-shield { position: fixed; inset: 0; cursor: default; } /* не даёт нажимать на программу во время обучения */
+.tour-dim { position: fixed; inset: 0; background: rgba(15, 23, 52, 0.72); animation: tour-fade 0.25s ease-out; }
+.tour-hole {
+  position: fixed; border-radius: 16px; pointer-events: none;
+  box-shadow: 0 0 0 3px #fff, 0 0 0 100vmax rgba(15, 23, 52, 0.72);
+  transition: top 0.35s ease, left 0.35s ease, width 0.35s ease, height 0.35s ease;
+}
+.tour-hole-pulse { position: absolute; inset: -3px; border-radius: 18px; border: 3px solid var(--primary); animation: tour-ring 1.8s ease-out infinite; }
+@keyframes tour-ring { 0% { transform: scale(1); opacity: 0.9; } 100% { transform: scale(1.06, 1.1); opacity: 0; } }
+@keyframes tour-fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---------- подсказка ---------- */
+.tour-card {
+  position: fixed; width: 480px; max-width: calc(100vw - 32px);
+  background: var(--surface); color: var(--text); border-radius: 18px; padding: 22px 24px 20px;
+  box-shadow: 0 20px 50px rgba(10, 16, 40, 0.45); transition: top 0.35s ease, left 0.35s ease, opacity 0.2s;
+}
+.tour-card.is-loading { opacity: 0; pointer-events: none; }
+.tour-loading { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: var(--surface); color: var(--text-muted); border-radius: 999px; padding: 12px 24px; font-size: 17px; box-shadow: 0 10px 30px rgba(10, 16, 40, 0.35); }
+.tour-arrow { position: absolute; width: 20px; height: 20px; background: var(--surface); transform: rotate(45deg); margin: -10px 0 0 -10px; }
+.tour-arrow-bottom { top: 0; margin-top: -10px; }                    /* подсказка под местом — стрелка сверху */
+.tour-arrow-top { bottom: 0; top: auto; margin-bottom: -10px; margin-top: 0; }
+.tour-arrow-right { left: 0; margin-left: -10px; }                   /* подсказка справа — стрелка слева */
+.tour-arrow-left { right: 0; left: auto; margin-right: -10px; margin-left: 0; }
+
+.tour-card-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.tour-chapter { background: var(--primary-soft); color: var(--primary); font-weight: 700; font-size: 14px; padding: 4px 12px; border-radius: 999px; }
+.tour-count { color: var(--text-muted); font-size: 15px; margin-right: auto; }
+.tour-close { border: none; background: none; color: var(--text-muted); padding: 6px; border-radius: 8px; display: inline-flex; }
+.tour-close:hover { background: var(--bg); color: var(--text); }
+.tour-progress { height: 6px; background: #e7ecf8; border-radius: 999px; overflow: hidden; margin-bottom: 16px; }
+.tour-progress div { height: 100%; background: var(--primary); border-radius: 999px; transition: width 0.35s ease; }
+
+.tour-title { margin: 0 0 10px; font-size: 25px; line-height: 1.25; }
+.tour-text { margin: 0 0 10px; font-size: 18px; line-height: 1.55; }
+.tour-text b { color: #2f3fbf; }
+.tour-tip { margin: 12px 0 0; background: var(--orange-soft); color: #7d4a0c; border-radius: 12px; padding: 12px 14px; font-size: 16px; line-height: 1.45; }
+
+.tour-actions { display: flex; justify-content: space-between; gap: 12px; margin-top: 20px; }
+.tour-btn-primary, .tour-btn-secondary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 50px; padding: 0 22px; border-radius: 12px; font-size: 18px; font-weight: 600;
+}
+.tour-btn-primary { background: var(--primary); color: #fff; border: none; margin-left: auto; }
+.tour-btn-primary:hover { filter: brightness(1.08); }
+.tour-btn-primary:focus-visible { outline: 3px solid rgba(91, 108, 240, 0.4); outline-offset: 2px; }
+.tour-btn-secondary { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+.tour-btn-secondary:hover { background: var(--bg); }
+
+@media (prefers-reduced-motion: reduce) {
+  .tour-hole, .tour-card, .tour-progress div { transition: none; }
+  .tour-hole-pulse, .tour-btn.is-new, .tour-dim { animation: none; }
+}

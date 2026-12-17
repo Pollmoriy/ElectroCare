@@ -1,0 +1,5 @@
+/* Подсказки и проверка пределов тока и таймера на странице «Устройства» */
+.dev-limits { margin: 10px 0 2px; }
+.dev-limits-hint { margin: 0; color: var(--text-muted); font-size: 15px; }
+.dev-limits-error { margin: 0; padding: 10px 14px 10px 30px; border-radius: 10px; background: var(--red-soft); color: var(--red); font-size: 15px; line-height: 1.45; }
+.dev-param-input input.is-invalid { border-color: var(--red); background: var(--red-soft); }

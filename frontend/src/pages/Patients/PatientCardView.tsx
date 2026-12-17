@@ -168,31 +168,6 @@ export default function PatientCardView({ patientId, onBack, onChanged, onDelete
               </ul>
             )}
           </section>
-
-          {/* ---------- оборудование ---------- */}
-          <section className="card pat-block">
-            <h2>Связанное оборудование</h2>
-            {card.devices.length === 0 ? (
-              <p className="pat-muted pat-empty-text">Пациент ещё не работал ни с одним аппаратом.</p>
-            ) : (
-              <ul className="pat-list">
-                {card.devices.map((d) => (
-                  <li key={d.id}>
-                    <Cpu size={20} className="pat-list-icon" />
-                    <div>
-                      <div className="pat-list-main">
-                        {d.name} <span className="pat-muted">({d.code})</span>
-                      </div>
-                      <div className="pat-muted">
-                        {d.room ?? 'Кабинет не указан'}
-                        {d.current ? ' · назначен сейчас' : ''}
-                      </div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
         </div>
 
         <div className="pat-col">

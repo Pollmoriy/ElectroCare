@@ -6,6 +6,9 @@ import { deviceView, formatDateTime, formatTime, sessionView } from './statusMet
 import TimerRing from './TimerRing';
 import type { DeviceDto, HistoryItemDto } from './types';
 import { remainingNow, type DeviceItem } from './useDevices';
+import './DeviceLimits.css';
+
+const show = (n: number) => String(n).replace('.', ',');
 
 interface Props {
   item: DeviceItem;
@@ -28,7 +31,40 @@ export default function DeviceDetail({ item, now, connecting, busy, onConnect, o
   const [ma, setMa] = useState(String(assignment?.currentMa ?? ''));
   const [fMin, setFMin] = useState(String(assignment?.freqMinHz ?? ''));
   const [fMax, setFMax] = useState(String(assignment?.freqMaxHz ?? ''));
-  const [minutes, setMinutes] = useState(assignment ? String(Math.round(assignment.durationSec / 60)) : '');
+  const [minutes, setMinutes] = useState(assignment ? String(Math.min(Math.round(assignment.durationSec / 60), device.limits.maxDurationMin)) : '');
+
+  // Другая запись или изменённые параметры курса/расписания → поля заполняются заново
+  const assignmentKey = assignment
+    ? `${assignment.appointmentId}:${assignment.currentMa}:${assignment.freqMinHz}:${assignment.freqMaxHz}:${assignment.durationSec}`
+    : 'none';
+  useEffect(() => {
+    if (!assignment) return;
+    setMa(String(assignment.currentMa));
+    setFMin(String(assignment.freqMinHz));
+    setFMax(String(assignment.freqMaxHz));
+    setMinutes(String(Math.min(Math.round(assignment.durationSec / 60), device.limits.maxDurationMin)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [assignmentKey, device.limits.maxDurationMin]);
+
+  // Проверка введённого: пределы из «Настроек» и длительность записи в расписании
+  const limits = device.limits;
+  const plannedMin = assignment ? Math.round(assignment.durationSec / 60) : 0;
+  const maxMinutes = Math.min(limits.maxDurationMin, plannedMin);
+  const errors: string[] = [];
+  const maNum = Number(ma);
+  const minutesNum = Number(minutes);
+  if (!(ma !== '' && maNum >= limits.minCurrentMa && maNum <= limits.maxCurrentMa)) {
+    errors.push(`Ток — от ${show(limits.minCurrentMa)} до ${show(limits.maxCurrentMa)} мА`);
+  }
+  if (!(Number(fMin) > 0 && Number(fMin) < Number(fMax))) errors.push('Частота «от» должна быть меньше частоты «до»');
+  if (plannedMin > 0 && maxMinutes < limits.minDurationMin) {
+    errors.push(`Запись в расписании на ${plannedMin} мин, а допустимое время — от ${limits.minDurationMin} мин. Измените длительность записи в «Расписании»`);
+  } else if (!(minutes !== '' && Number.isInteger(minutesNum) && minutesNum >= limits.minDurationMin && minutesNum <= maxMinutes)) {
+    errors.push(
+      `Время — от ${limits.minDurationMin} до ${maxMinutes} мин` +
+        (maxMinutes < limits.maxDurationMin ? ` (запись в расписании на ${plannedMin} мин)` : ''),
+    );
+  }
 
   // История процедур этого аппарата. Перечитываем, когда процедура поменялась.
   const [history, setHistory] = useState<HistoryItemDto[]>([]);
@@ -116,7 +152,15 @@ export default function DeviceDetail({ item, now, connecting, busy, onConnect, o
             <span>Ток</span>
             {editable ? (
               <label className="dev-param-input">
-                <input type="number" min={1} max={50} step={0.5} value={ma} onChange={(e) => setMa(e.target.value)} />
+                <input
+                  type="number"
+                  className={maNum < limits.minCurrentMa || maNum > limits.maxCurrentMa || ma === '' ? 'is-invalid' : undefined}
+                  min={limits.minCurrentMa}
+                  max={limits.maxCurrentMa}
+                  step={0.5}
+                  value={ma}
+                  onChange={(e) => setMa(e.target.value)}
+                />
                 мА
               </label>
             ) : (
@@ -145,7 +189,14 @@ export default function DeviceDetail({ item, now, connecting, busy, onConnect, o
             <span>Таймер</span>
             {editable ? (
               <label className="dev-param-input">
-                <input type="number" min={1} max={60} value={minutes} onChange={(e) => setMinutes(e.target.value)} />
+                <input
+                  type="number"
+                  className={minutes === '' || minutesNum < limits.minDurationMin || minutesNum > maxMinutes ? 'is-invalid' : undefined}
+                  min={limits.minDurationMin}
+                  max={maxMinutes}
+                  value={minutes}
+                  onChange={(e) => setMinutes(e.target.value)}
+                />
                 мин
               </label>
             ) : (
@@ -154,6 +205,23 @@ export default function DeviceDetail({ item, now, connecting, busy, onConnect, o
           </div>
         </div>
       </div>
+
+      {editable && (
+        <div className="dev-limits">
+          {errors.length > 0 ? (
+            <ul className="dev-limits-error" role="alert">
+              {errors.map((e) => (
+                <li key={e}>{e}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="dev-limits-hint">
+              Допустимо: ток {show(limits.minCurrentMa)}–{show(limits.maxCurrentMa)} мА · время {limits.minDurationMin}–{maxMinutes} мин
+              {maxMinutes < limits.maxDurationMin ? ` (запись в расписании на ${plannedMin} мин)` : ''}
+            </p>
+          )}
+        </div>
+      )}
 
       <div className="dev-actions">
         {!connected && (
@@ -164,7 +232,7 @@ export default function DeviceDetail({ item, now, connecting, busy, onConnect, o
 
         {connected && !session && (
           <>
-            <button className="btn btn-primary" onClick={start} disabled={busy || !assignment}>
+            <button className="btn btn-primary" onClick={start} disabled={busy || !assignment || errors.length > 0}>
               <Play size={16} /> Запустить
             </button>
             {assignment ? (

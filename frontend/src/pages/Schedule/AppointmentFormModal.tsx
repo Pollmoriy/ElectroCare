@@ -74,9 +74,12 @@ export default function AppointmentFormModal({ mode, start, roomId: initialRoom,
     return (options?.patients ?? []).filter((p) => !q || p.fullName.toLowerCase().includes(q)).slice(0, 8);
   }, [options, query]);
 
+  const minDur = options?.limits.minDurationMin ?? 1;
+  const maxDur = options?.limits.maxDurationMin ?? 60;
+
   const choose = (p: PatientOptionDto) => {
     setPicked(p);
-    setDuration(p.durationMin);
+    setDuration(Math.min(maxDur, Math.max(minDur, p.durationMin))); // подгоняем под пределы из «Настроек»
     setError(null);
   };
 
@@ -85,7 +88,9 @@ export default function AppointmentFormModal({ mode, start, roomId: initialRoom,
     if (!editing && !picked) return setError('Выберите пациента');
     if (roomId === null) return setError('Выберите кабинет');
     if (!startAt) return setError('Укажите дату и время');
-    if (!Number.isInteger(duration) || duration < 5 || duration > 120) return setError('Длительность — от 5 до 120 минут');
+    if (!Number.isInteger(duration) || duration < minDur || duration > maxDur) {
+      return setError(`Длительность процедуры — от ${minDur} до ${maxDur} мин (пределы задаются в «Настройки → Устройства»)`);
+    }
 
     setSaving(true);
     try {
@@ -179,10 +184,15 @@ export default function AppointmentFormModal({ mode, start, roomId: initialRoom,
             </label>
             <label>
               Длительность, мин
-              <input type="number" min={5} max={120} step={5} value={duration} onChange={(e) => setDuration(Number(e.target.value))} />
+              <input type="number" min={minDur} max={maxDur} step={1} value={duration} onChange={(e) => setDuration(Number(e.target.value))} />
             </label>
           </div>
           {endAt && <p className="sch-muted">Закончится в {formatTime(endAt)}</p>}
+          {options && (
+            <p className="sch-muted">
+              Допустимая длительность - от {minDur} до {maxDur} мин. Именно столько времени можно поставить на аппарате.
+            </p>
+          )}
         </section>
 
         <section>

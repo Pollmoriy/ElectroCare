@@ -40,6 +40,15 @@ export interface AssignmentDto extends ProcedureParams {
   startsAt: string;
   procedureNumber: number; // «4» из «4 из 10»
   totalProcedures: number;
+  // durationSec здесь — длительность записи из расписания: это и значение по умолчанию, и потолок для таймера
+}
+
+/** Пределы из «Настройки → Устройства» — фронтенд подсказывает их в полях ввода. */
+export interface LimitsDto {
+  minCurrentMa: number;
+  maxCurrentMa: number;
+  minDurationMin: number;
+  maxDurationMin: number;
 }
 
 export interface DeviceDto {
@@ -51,6 +60,7 @@ export interface DeviceDto {
   room: { id: number; name: string } | null;
   session: SessionDto | null; // текущая (незавершённая) процедура
   assignment: AssignmentDto | null; // ближайшая запись, привязанная к аппарату
+  limits: LimitsDto;
 }
 
 export interface HistoryItemDto {
