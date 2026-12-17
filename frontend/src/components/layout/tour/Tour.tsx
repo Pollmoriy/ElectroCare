@@ -131,39 +131,62 @@ export default function Tour({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    setTarget(null);
     void (async () => {
       const switching = !!step.route && pathRef.current !== step.route;
+  
       if (switching) navigate(step.route!);
+  
       if (step.click) {
-        const button = await waitFor(() => document.querySelector<HTMLElement>(step.click!), 2000);
+        const button = await waitFor(
+          () => document.querySelector<HTMLElement>(step.click!),
+          2000
+        );
+  
         if (cancelled) return;
+  
         button?.click();
         await sleep(100);
       }
+  
       let found: HTMLElement | null = null;
+  
       if (step.target) {
-        // На той же странице элемент уже есть (или его нет совсем) — долго ждать не нужно.
-        // После перехода в другой раздел даём странице до 2,5 секунд, но выходим сразу, как только элемент появился.
-        found = await waitFor(() => findTarget(step), switching || step.click ? 2500 : 500);
+        found = await waitFor(
+          () => findTarget(step),
+          switching || step.click ? 2500 : 500
+        );
+  
         if (cancelled) return;
+  
         if (found) {
           const r = found.getBoundingClientRect();
           const visible = r.top >= 0 && r.bottom <= window.innerHeight;
+  
           if (!visible) {
             const tall = r.height > window.innerHeight * 0.7;
-            found.scrollIntoView({ block: tall ? 'start' : 'center', inline: 'nearest' });
+  
+            found.scrollIntoView({
+              block: tall ? 'start' : 'center',
+              inline: 'nearest',
+            });
+  
             await sleep(80);
+  
             if (cancelled) return;
           }
         }
       }
+  
+      // Устанавливаем новую область.
+      // CSS transition плавно переместит подсветку.
       setTarget(found);
       setLoading(false);
     })();
+  
     return () => {
       cancelled = true;
     };
+  
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [index]);
 
@@ -184,14 +207,14 @@ export default function Tour({ onClose }: { onClose: () => void }) {
             ? prev
             : next,
         );
-      } else {
+      } else if (!loading) {
         setRect((prev) => (prev === null ? prev : null));
       }
       raf = requestAnimationFrame(tick);
     };
     tick();
     return () => cancelAnimationFrame(raf);
-  }, [target]);
+  }, [target, loading]);
 
   // размер подсказки нужен, чтобы поставить её на правильное место
   useLayoutEffect(() => {

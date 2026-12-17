@@ -19,9 +19,20 @@
 .tour-shield { position: fixed; inset: 0; cursor: default; } /* не даёт нажимать на программу во время обучения */
 .tour-dim { position: fixed; inset: 0; background: rgba(15, 23, 52, 0.72); animation: tour-fade 0.25s ease-out; }
 .tour-hole {
-  position: fixed; border-radius: 16px; pointer-events: none;
-  box-shadow: 0 0 0 3px #fff, 0 0 0 100vmax rgba(15, 23, 52, 0.72);
-  transition: top 0.35s ease, left 0.35s ease, width 0.35s ease, height 0.35s ease;
+  position: fixed;
+  border-radius: 16px;
+  pointer-events: none;
+  box-shadow:
+    0 0 0 3px #fff,
+    0 0 0 100vmax rgba(15, 23, 52, 0.72);
+
+  transition:
+    top 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+    left 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+
+  will-change: top, left, width, height;
 }
 .tour-hole-pulse { position: absolute; inset: -3px; border-radius: 18px; border: 3px solid var(--primary); animation: tour-ring 1.8s ease-out infinite; }
 @keyframes tour-ring { 0% { transform: scale(1); opacity: 0.9; } 100% { transform: scale(1.06, 1.1); opacity: 0; } }
