@@ -40,7 +40,6 @@ export default function AppParamsCard({ value, onChange }: Props) {
             <option value={60}>60 минут</option>
           </select>
         </label>
-        <p className="set-hint">Формат времени и интервал применяются на странице «Расписание».</p>
       </div>
     </section>
   );
