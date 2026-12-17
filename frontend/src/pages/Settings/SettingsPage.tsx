@@ -4,6 +4,7 @@ import AppParamsCard from './AppParamsCard';
 import BackupCard from './BackupCard';
 import LimitsCard from './LimitsCard';
 import NotificationsCard from './NotificationsCard';
+import RoomsCard from './RoomsCard';
 import { settingsApi } from './settingsApi';
 import type { TabId, UserSettings } from './types';
 import { useSettings } from './useSettings';
@@ -89,6 +90,7 @@ export default function SettingsPage() {
           {tab === 'devices' && (
             <>
               <LimitsCard data={data} onSaved={setData} />
+              <RoomsCard />
               <section className="card set-card">
                 <h2 className="set-solo-title">Подключение аппаратов</h2>
                 <p className="set-line">Сейчас приложение работает в демонстрационном режиме: аппараты имитируются, а поиск и подключение происходят программно.</p>

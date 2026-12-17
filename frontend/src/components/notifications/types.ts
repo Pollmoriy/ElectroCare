@@ -1,5 +1,3 @@
-// Типы уведомлений — повторяют ответы backend (backend/src/notifications/notifications.types.ts).
-
 export type NotificationKind = 'TIMER_FINISHED' | 'MISSED';
 
 export interface NotificationItem {
@@ -24,7 +22,6 @@ export const KIND_TITLE: Record<NotificationKind, string> = {
   MISSED: 'Пропущена процедура',
 };
 
-/** Куда ведёт клик по уведомлению: истёкший таймер подтверждают на «Главной», пропуск смотрят в расписании. */
 export const KIND_ROUTE: Record<NotificationKind, string> = {
   TIMER_FINISHED: '/',
   MISSED: '/schedule',

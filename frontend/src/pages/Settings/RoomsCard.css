@@ -1,0 +1,15 @@
+/* Карточка «Кабинеты» (Настройки → Устройства) */
+.room-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.room-row { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.room-info { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.room-info b { font-size: 17px; }
+.room-info span { color: var(--text-muted); font-size: 14px; }
+.room-input { flex: 1; min-width: 0; padding: 11px 14px; border: 1px solid var(--border); border-radius: 10px; font-size: 16px; color: var(--text); background: var(--surface); }
+.room-input:focus { outline: 2px solid var(--primary-soft); border-color: var(--primary); }
+.room-icon-btn { display: inline-flex; border: none; background: none; color: var(--text-muted); padding: 8px; border-radius: 10px; }
+.room-icon-btn:hover:not(:disabled) { background: var(--bg); color: var(--text); }
+.room-icon-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.room-ok { color: var(--green); }
+.room-del:hover:not(:disabled) { color: var(--red); background: var(--red-soft); }
+.room-confirm { padding: 8px 14px !important; font-size: 15px !important; }
+.room-add { display: flex; gap: 10px; }

@@ -146,10 +146,6 @@ export default function LimitsCard({ data, onSaved }: Props) {
         <p className="set-hint">Аппаратный максимум - {hard.maxDurationMin} минут.</p>
       </div>
 
-      <p className="set-hint">
-        Пределы проверяются при запуске процедуры на странице «Устройства» и при назначении курса. Уже назначенные курсы не меняются автоматически.
-      </p>
-
       {data.outOfRangeCourses > 0 && (
         <div className="set-warn" role="status">
           <AlertTriangle size={20} />
