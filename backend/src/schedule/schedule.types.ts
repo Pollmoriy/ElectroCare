@@ -51,4 +51,6 @@ export interface FormOptionsDto {
   patients: PatientOptionDto[];
   rooms: RoomDto[];
   devices: DeviceOptionDto[];
+  /** Допустимая длительность процедуры из «Настройки → Устройства» */
+  limits: { minDurationMin: number; maxDurationMin: number };
 }

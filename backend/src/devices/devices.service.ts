@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { db } from '../../prisma/db.js';
-import { assertWithinLimits } from '../settings/limits.js';
+import { assertWithinLimits, getLimits, type Limits } from '../settings/limits.js';
 import { CreateDeviceDto } from './dto/create-device.dto.js';
 import { UpdateDeviceDto } from './dto/update-device.dto.js';
 import { AssignDto, StartSessionDto } from './dto/session-actions.dto.js';
@@ -22,6 +22,18 @@ import type {
 // Незавершённая процедура = всё, что ещё не «Завершено» и не «Остановлено»
 const ACTIVE_STATUSES = ['WAITING', 'CONNECTING', 'READY', 'RUNNING', 'PAUSED', 'TIME_EXPIRED'] as const;
 const OPEN_APPOINTMENT = ['SCHEDULED', 'IN_PROGRESS'] as const;
+// «Настоящая» процедура — на аппарате реально идёт ток или ждёт подтверждения врача.
+const REAL_STATUSES = ['RUNNING', 'PAUSED', 'TIME_EXPIRED'];
+// «Заготовка» процедуры, которая ещё не запускалась. Она не должна ничего блокировать.
+const PRE_START_STATUSES = ['WAITING', 'CONNECTING', 'READY'];
+
+type ApptTimes = { status: string; startsAt: Date; durationMin: number };
+
+/** Запись «живая»: процедура идёт, либо запланированная запись ещё не закончилась по времени. */
+function isLive(a: ApptTimes): boolean {
+  if (a.status === 'IN_PROGRESS') return true;
+  return a.status === 'SCHEDULED' && a.startsAt.getTime() + a.durationMin * 60000 >= Date.now();
+}
 
 type PatientRow = { id: number; lastName: string; firstName: string; middleName: string | null };
 
@@ -70,10 +82,13 @@ export class DevicesService {
         .orderBy((a) => a.startsAt.asc())
         .all(),
     ]);
+    const limits = await getLimits();
+    // Просроченные записи («пациент вчера не пришёл») аппарату не назначены — их нужно записать заново
+    const live = appointments.filter(isLive);
     return devices.map((d) => {
-      const session = sessions.find((s) => s.deviceId === d.id) ?? null;
-      const appt = appointments.find((a) => a.deviceId === d.id) ?? null;
-      return this.toDto(d, session, appt);
+      const session = sessions.find((s) => s.deviceId === d.id && REAL_STATUSES.includes(s.status)) ?? null;
+      const appt = live.find((a) => a.deviceId === d.id) ?? null;
+      return this.toDto(d, session, appt, limits);
     });
   }
 
@@ -117,7 +132,7 @@ export class DevicesService {
       .orderBy((a) => a.startsAt.asc())
       .limit(50)
       .all();
-    return rows.map((a) => ({ ...this.toAssignment(a), room: a.room!.name }));
+    return rows.filter(isLive).map((a) => ({ ...this.toAssignment(a), room: a.room!.name }));
   }
 
   // ---------- CRUD устройства ----------
@@ -195,6 +210,24 @@ export class DevicesService {
     if (appt.status !== 'SCHEDULED') {
       throw new ConflictException('Привязать аппарат можно только к запланированной записи');
     }
+    if (!isLive(appt)) {
+      throw new ConflictException('Время этой записи уже прошло. Запишите пациента заново на странице «Расписание»');
+    }
+    // аппарат не может быть назначен двум пациентам на одно и то же время
+    const others = await db.orm.public.Appointment.where((a) => a.status.in([...OPEN_APPOINTMENT]))
+      .where({ deviceId: id })
+      .include('patient')
+      .all();
+    const start = appt.startsAt.getTime();
+    const end = start + appt.durationMin * 60000;
+    for (const o of others) {
+      if (o.id === appt.id || !isLive(o)) continue;
+      const os = o.startsAt.getTime();
+      if (os < end && os + o.durationMin * 60000 > start) {
+        const who = o.patient ? ` — ${shortName(o.patient).shortName}` : '';
+        throw new ConflictException(`Этот аппарат уже назначен на это время${who}`);
+      }
+    }
     await db.orm.public.Appointment.where({ id: appt.id }).update({ deviceId: id });
     return this.findOne(id);
   }
@@ -217,30 +250,50 @@ export class DevicesService {
     if (device.connectionStatus !== 'CONNECTED') {
       throw new ConflictException('Сначала подключите аппарат');
     }
-    if (await this.currentSession(id)) {
+    const sessions = await this.activeSessions(); // заодно убирает «залежавшиеся» заготовки процедур
+    if (sessions.some((s) => s.deviceId === id && REAL_STATUSES.includes(s.status))) {
       throw new ConflictException('На аппарате уже есть незавершённая процедура');
     }
 
-    const open = await db.orm.public.Appointment.where((a) => a.status.in([...OPEN_APPOINTMENT]))
+    const all = await db.orm.public.Appointment.where((a) => a.status.in([...OPEN_APPOINTMENT]))
       .where({ deviceId: id })
       .include('course')
       .orderBy((a) => a.startsAt.asc())
       .all();
+    const open = all.filter(isLive); // просроченные записи (пациент не пришёл) не запускаем
     const appt = dto.appointmentId ? open.find((a) => a.id === dto.appointmentId) : open[0];
-    if (!appt) throw new BadRequestException('К аппарату не привязан пациент');
+    if (!appt) {
+      if (all.length > 0) {
+        throw new ConflictException('Время записи уже прошло. Запишите пациента заново на странице «Расписание»');
+      }
+      throw new BadRequestException('К аппарату не привязан пациент');
+    }
 
-    const busy = await db.orm.public.Session.where({ patientId: appt.patientId })
-      .where((s) => s.status.in([...ACTIVE_STATUSES]))
-      .first();
-    if (busy) throw new ConflictException('У пациента уже идёт процедура на другом аппарате');
+    // Мешает только процедура, которая реально идёт у этого пациента на другом аппарате
+    if (sessions.some((s) => s.patientId === appt.patientId && REAL_STATUSES.includes(s.status))) {
+      throw new ConflictException('У пациента уже идёт процедура на другом аппарате');
+    }
 
+    // Время по умолчанию — из записи в расписании; больше, чем в записи, поставить нельзя
     const params = {
       currentMa: dto.currentMa ?? appt.course!.currentMa,
       freqMinHz: dto.freqMinHz ?? appt.course!.freqMinHz,
       freqMaxHz: dto.freqMaxHz ?? appt.course!.freqMaxHz,
-      durationSec: Math.round((dto.durationMin ?? appt.course!.durationMin) * 60),
+      durationSec: Math.round((dto.durationMin ?? appt.durationMin) * 60),
     };
+    if (params.durationSec > appt.durationMin * 60) {
+      throw new BadRequestException(
+        `В расписании запись на ${appt.durationMin} мин — время процедуры не может быть больше. Чтобы увеличить, измените длительность записи в «Расписании».`,
+      );
+    }
     await this.validateParams(params);
+
+    // «Заготовки» процедур этого пациента и этого аппарата больше не нужны — убираем, чтобы не мешали
+    for (const s of sessions) {
+      if ((s.deviceId === id || s.patientId === appt.patientId) && PRE_START_STATUSES.includes(s.status)) {
+        await db.orm.public.Session.where({ id: s.id }).delete();
+      }
+    }
 
     const now = new Date();
     await db.transaction(async (tx) => {
@@ -322,11 +375,6 @@ export class DevicesService {
     return this.findOne(id);
   }
 
-  /** Перевести в «Время истекло» все процедуры, у которых таймер дошёл до нуля (нужно для уведомлений). */
-  async syncExpired(): Promise<void> {
-    await this.activeSessions();
-  }
-
   // ---------- внутренние помощники ----------
 
   private async getRow(id: number) {
@@ -348,11 +396,29 @@ export class DevicesService {
     await assertWithinLimits(p.currentMa, p.durationSec / 60);
   }
 
+  async syncExpired(): Promise<void> {
+    await this.activeSessions();
+  }
+
   /** Все незавершённые процедуры. Если таймер уже истёк — переводим в «Время истекло». */
   private async activeSessions() {
-    const rows = await db.orm.public.Session.where((s) => s.status.in([...ACTIVE_STATUSES]))
+    const found = await db.orm.public.Session.where((s) => s.status.in([...ACTIVE_STATUSES]))
       .include('patient')
+      .include('appointment')
       .all();
+    // Заготовки, которые так и не запустились, а запись уже отменена, перенесена или просрочена, — удаляем,
+    // иначе пациент «застревает» на старом аппарате и новую процедуру не запустить.
+    const rows = [];
+    for (const s of found) {
+      const stale =
+        PRE_START_STATUSES.includes(s.status) &&
+        (!s.appointment || !isLive(s.appointment) || s.appointment.deviceId !== s.deviceId);
+      if (stale) {
+        await db.orm.public.Session.where({ id: s.id }).delete();
+      } else {
+        rows.push(s);
+      }
+    }
     for (const s of rows) {
       if (s.status === 'RUNNING' && elapsedNow(s) >= s.durationSec) {
         const endedAt = new Date();
@@ -386,6 +452,7 @@ export class DevicesService {
     id: number;
     startsAt: Date;
     procedureNumber: number;
+    durationMin: number;
     patient: PatientRow | null;
     course: { totalProcedures: number; currentMa: number; freqMinHz: number; freqMaxHz: number; durationMin: number } | null;
   }): AssignmentDto {
@@ -398,7 +465,7 @@ export class DevicesService {
       currentMa: a.course!.currentMa,
       freqMinHz: a.course!.freqMinHz,
       freqMaxHz: a.course!.freqMaxHz,
-      durationSec: a.course!.durationMin * 60,
+      durationSec: a.durationMin * 60, // длительность записи из расписания
     };
   }
 
@@ -406,6 +473,7 @@ export class DevicesService {
     d: { id: number; name: string; code: string; isSimulated: boolean; connectionStatus: string; room: { id: number; name: string } | null },
     s: (SessionRow & { patient: PatientRow | null }) | null,
     a: Parameters<DevicesService['toAssignment']>[0] | null,
+    limits: Limits,
   ): DeviceDto {
     const session: SessionDto | null = s
       ? {
@@ -430,6 +498,7 @@ export class DevicesService {
       room: d.room ? { id: d.room.id, name: d.room.name } : null,
       session,
       assignment: a ? this.toAssignment(a) : null,
+      limits,
     };
   }
 }
