@@ -34,6 +34,7 @@
   box-shadow: 0 20px 50px rgba(10, 16, 40, 0.45); transition: top 0.35s ease, left 0.35s ease, opacity 0.2s;
 }
 .tour-card.is-loading { opacity: 0; pointer-events: none; }
+.tour-loading { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: var(--surface); color: var(--text-muted); border-radius: 999px; padding: 12px 24px; font-size: 17px; box-shadow: 0 10px 30px rgba(10, 16, 40, 0.35); }
 .tour-arrow { position: absolute; width: 20px; height: 20px; background: var(--surface); transform: rotate(45deg); margin: -10px 0 0 -10px; }
 .tour-arrow-bottom { top: 0; margin-top: -10px; }                    /* подсказка под местом — стрелка сверху */
 .tour-arrow-top { bottom: 0; top: auto; margin-bottom: -10px; margin-top: 0; }

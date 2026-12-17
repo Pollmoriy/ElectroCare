@@ -25,13 +25,21 @@ async function waitFor<T>(find: () => T | null, timeout = 3000): Promise<T | nul
     const found = find();
     if (found) return found;
     if (Date.now() > end) return null;
-    await sleep(100);
+    await sleep(50);
   }
 }
 
+/** Ищет элемент по списку селекторов. Запись «селектор => родитель» подсвечивает ближайшего родителя найденного элемента. */
 function findTarget(step: TourStep): HTMLElement | null {
-  for (const selector of step.target ?? []) {
-    const el = document.querySelector<HTMLElement>(selector);
+  for (const entry of step.target ?? []) {
+    const [selector, parent] = entry.split(' => ');
+    let el: HTMLElement | null = null;
+    try {
+      el = document.querySelector<HTMLElement>(selector!);
+      if (el && parent) el = el.closest<HTMLElement>(parent) ?? el;
+    } catch {
+      continue; // неверный селектор — пропускаем
+    }
     if (!el) continue;
     const r = el.getBoundingClientRect();
     if (r.width > 0 && r.height > 0) return el;
@@ -125,26 +133,30 @@ export default function Tour({ onClose }: { onClose: () => void }) {
     setLoading(true);
     setTarget(null);
     void (async () => {
-      if (step.route && pathRef.current !== step.route) navigate(step.route);
+      const switching = !!step.route && pathRef.current !== step.route;
+      if (switching) navigate(step.route!);
       if (step.click) {
-        const button = await waitFor(() => document.querySelector<HTMLElement>(step.click!));
+        const button = await waitFor(() => document.querySelector<HTMLElement>(step.click!), 2000);
         if (cancelled) return;
         button?.click();
-        await sleep(150);
+        await sleep(100);
       }
       let found: HTMLElement | null = null;
       if (step.target) {
-        found = await waitFor(() => findTarget(step));
+        // На той же странице элемент уже есть (или его нет совсем) — долго ждать не нужно.
+        // После перехода в другой раздел даём странице до 2,5 секунд, но выходим сразу, как только элемент появился.
+        found = await waitFor(() => findTarget(step), switching || step.click ? 2500 : 500);
         if (cancelled) return;
         if (found) {
-          const tall = found.getBoundingClientRect().height > window.innerHeight * 0.7;
-          found.scrollIntoView({ block: tall ? 'start' : 'center', inline: 'nearest' });
-          await sleep(120);
-          if (cancelled) return;
+          const r = found.getBoundingClientRect();
+          const visible = r.top >= 0 && r.bottom <= window.innerHeight;
+          if (!visible) {
+            const tall = r.height > window.innerHeight * 0.7;
+            found.scrollIntoView({ block: tall ? 'start' : 'center', inline: 'nearest' });
+            await sleep(80);
+            if (cancelled) return;
+          }
         }
-      } else {
-        await sleep(200);
-        if (cancelled) return;
       }
       setTarget(found);
       setLoading(false);
@@ -227,6 +239,8 @@ export default function Tour({ onClose }: { onClose: () => void }) {
       ) : (
         <div className="tour-dim" />
       )}
+
+      {loading && <div className="tour-loading">Открываем раздел…</div>}
 
       <div
         ref={cardRef}
