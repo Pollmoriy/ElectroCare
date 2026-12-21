@@ -1,6 +1,6 @@
-import { Check, ExternalLink, Pause, Play, Square } from 'lucide-react';
+import { Check, ExternalLink, Square } from 'lucide-react';
 import TimerRing from './TimerRing';
-import { badgeClass, formatMa, formatClock, deviceView, paramsOf } from './format';
+import { badgeClass, formatMa, deviceView, isInfinite, paramsOf } from './format';
 import { remainingNow } from './useDashboard';
 import type { DeviceItem } from './types';
 
@@ -8,8 +8,8 @@ interface Props {
   item: DeviceItem;
   now: number;
   busy: boolean;
-  onPause: () => void;
-  onResume: () => void;
+  onPause?: () => void; // у прибора нет паузы — оставлено, чтобы не менять главную страницу
+  onResume?: () => void;
   onStop: () => void;
   onConfirm: () => void;
   onOpenDevices: () => void;
@@ -21,7 +21,7 @@ const connectionView = (c: string) =>
   : { label: 'Не подключено', tone: 'gray' as const };
 
 /** Панель управления выбранным аппаратом (раздел 4.1 ТЗ). Запуск и настройка параметров — в «Устройствах». */
-export default function DevicePanel({ item, now, busy, onPause, onResume, onStop, onConfirm, onOpenDevices }: Props) {
+export default function DevicePanel({ item, now, busy, onStop, onConfirm, onOpenDevices }: Props) {
   const d = item.device;
   const s = d.session;
   const a = d.assignment;
@@ -30,8 +30,9 @@ export default function DevicePanel({ item, now, busy, onPause, onResume, onStop
   const patient = s?.patient.shortName ?? a?.patient.shortName ?? null;
 
   const ringTone = !s ? 'gray' : s.status === 'TIME_EXPIRED' ? 'red' : s.status === 'PAUSED' ? 'orange' : s.status === 'RUNNING' ? 'blue' : 'gray';
-  const remaining = s ? remainingNow(item, now) : null;
-  const total = params?.durationSec ?? 0;
+  const infinite = isInfinite(s); // «по часам врача»: таймера нет — показываем, сколько прошло
+  const remaining = s ? (infinite ? s.durationSec - remainingNow(item, now) : remainingNow(item, now)) : null;
+  const total = s ? (infinite ? 0 : s.durationSec) : 0;
   const view = deviceView(d);
 
   return (
@@ -53,7 +54,8 @@ export default function DevicePanel({ item, now, busy, onPause, onResume, onStop
           remainingSec={remaining}
           totalSec={total}
           tone={ringTone}
-          caption={s?.status === 'PAUSED' ? 'пауза' : s?.status === 'TIME_EXPIRED' ? 'время истекло' : s ? undefined : total ? `на ${formatClock(total)}` : ''}
+          fill={infinite ? 1 : undefined}
+          caption={s?.status === 'TIME_EXPIRED' ? 'время истекло' : s?.status === 'PAUSED' ? 'обрыв цепи' : infinite ? 'по часам врача' : s ? undefined : ''}
         />
         <dl className="dash-panel-info">
           <dt>Пациент</dt>
@@ -83,13 +85,11 @@ export default function DevicePanel({ item, now, busy, onPause, onResume, onStop
           </div>
           <div>
             <span>Диапазон</span>
-            <b>
-              {params.freqMinHz}–{params.freqMaxHz} Гц
-            </b>
+            <b>{d.remote ? `${d.remote.range} мА` : '—'}</b>
           </div>
           <div>
             <span>Таймер</span>
-            <b>{Math.round(params.durationSec / 60)} мин</b>
+            <b>{s ? (infinite ? 'по часам врача' : `${Math.round(s.durationSec / 60)} мин`) : '—'}</b>
           </div>
         </div>
       )}
@@ -105,17 +105,8 @@ export default function DevicePanel({ item, now, busy, onPause, onResume, onStop
 
       {(s?.status === 'RUNNING' || s?.status === 'PAUSED') && (
         <div className="dash-panel-buttons">
-          {s.status === 'RUNNING' ? (
-            <button className="btn" disabled={busy} onClick={onPause}>
-              <Pause size={20} /> Пауза
-            </button>
-          ) : (
-            <button className="btn btn-primary" disabled={busy} onClick={onResume}>
-              <Play size={20} /> Продолжить
-            </button>
-          )}
           <button className="btn btn-danger-outline" disabled={busy} onClick={onStop}>
-            <Square size={18} /> Остановить
+            <Square size={18} /> {infinite ? 'Завершить' : 'Стоп'}
           </button>
         </div>
       )}
@@ -125,12 +116,12 @@ export default function DevicePanel({ item, now, busy, onPause, onResume, onStop
           <p className="dash-panel-note">
             {a
               ? d.connectionStatus === 'CONNECTED'
-                ? 'Аппарат готов. Параметры можно проверить и запустить процедуру в разделе «Устройства».'
-                : 'Сначала подключите аппарат в разделе «Устройства», затем запустите процедуру.'
+                ? 'Аппарат готов. Время и ток настраиваются кнопками пульта в разделе «Устройства».'
+                : 'Сначала подключите аппарат в разделе «Устройства», затем настройте время и подключите пациента.'
               : 'К аппарату не привязан пациент.'}
           </p>
           <button className="btn btn-primary dash-wide" onClick={onOpenDevices}>
-            {a ? 'Подготовить и запустить' : 'Привязать пациента'}
+            {a ? 'Открыть пульт аппарата' : 'Привязать пациента'}
           </button>
         </>
       )}

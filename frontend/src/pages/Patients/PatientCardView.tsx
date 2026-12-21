@@ -114,10 +114,6 @@ export default function PatientCardView({ patientId, onBack, onChanged, onDelete
                   <dd>{left}</dd>
                   <dt>Ток</dt>
                   <dd>{formatMa(course.currentMa)} мА</dd>
-                  <dt>Диапазон</dt>
-                  <dd>
-                    {course.freqMinHz}–{course.freqMaxHz} Гц
-                  </dd>
                   <dt>Время процедуры</dt>
                   <dd>{course.durationMin} мин</dd>
                 </dl>
@@ -168,6 +164,31 @@ export default function PatientCardView({ patientId, onBack, onChanged, onDelete
               </ul>
             )}
           </section>
+
+          {/* ---------- оборудование ---------- */}
+          <section className="card pat-block">
+            <h2>Связанное оборудование</h2>
+            {card.devices.length === 0 ? (
+              <p className="pat-muted pat-empty-text">Пациент ещё не работал ни с одним аппаратом.</p>
+            ) : (
+              <ul className="pat-list">
+                {card.devices.map((d) => (
+                  <li key={d.id}>
+                    <Cpu size={20} className="pat-list-icon" />
+                    <div>
+                      <div className="pat-list-main">
+                        {d.name} <span className="pat-muted">({d.code})</span>
+                      </div>
+                      <div className="pat-muted">
+                        {d.room ?? 'Кабинет не указан'}
+                        {d.current ? ' · назначен сейчас' : ''}
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         </div>
 
         <div className="pat-col">
@@ -197,7 +218,7 @@ export default function PatientCardView({ patientId, onBack, onChanged, onDelete
                           {h.device.code}
                           {h.room ? <span className="pat-muted"> · {h.room}</span> : null}
                         </td>
-                        <td>{paramsText({ currentMa: h.currentMa, freqMinHz: h.freqMinHz, freqMaxHz: h.freqMaxHz, durationMin: Math.round(h.durationSec / 60) })}</td>
+                        <td>{paramsText({ currentMa: h.currentMa, durationMin: Math.round(h.durationSec / 60) })}</td>
                         <td>
                           {h.status === 'COMPLETED' ? (
                             <span className="badge badge-green">Завершено</span>

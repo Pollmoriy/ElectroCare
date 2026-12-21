@@ -2,7 +2,8 @@ import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post } from 
 import { DevicesService } from './devices.service.js';
 import { CreateDeviceDto } from './dto/create-device.dto.js';
 import { UpdateDeviceDto } from './dto/update-device.dto.js';
-import { AssignDto, StartSessionDto } from './dto/session-actions.dto.js';
+import { AssignDto } from './dto/session-actions.dto.js';
+import { CommandDto } from './dto/command.dto.js';
 
 // Адреса: /api/devices/...
 @Controller('devices')
@@ -70,9 +71,10 @@ export class DevicesController {
     return this.devices.unassign(id, dto);
   }
 
-  @Post(':id/session/start')
-  start(@Param('id', ParseIntPipe) id: number, @Body() dto: StartSessionDto) {
-    return this.devices.startSession(id, dto ?? {});
+  /** Нажатие кнопки на пульте: { "command": "START" | "TIME" | "RANGE" | "PLUS" | "MINUS" | "STOP" | "PATIENT_CONNECT" | "PATIENT_DISCONNECT", "fast": false } */
+  @Post(':id/command')
+  command(@Param('id', ParseIntPipe) id: number, @Body() dto: CommandDto) {
+    return this.devices.command(id, dto);
   }
 
   @Post(':id/session/pause')
@@ -87,7 +89,7 @@ export class DevicesController {
 
   @Post(':id/session/stop')
   stop(@Param('id', ParseIntPipe) id: number) {
-    return this.devices.stopSession(id);
+    return this.devices.stopProcedure(id);
   }
 
   @Post(':id/session/confirm')

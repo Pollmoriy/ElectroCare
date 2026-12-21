@@ -28,8 +28,16 @@ export function formatClock(totalSec: number): string {
 }
 
 export const formatMa = (v: number) => String(v).replace('.', ',');
-export const paramsShort = (p: { currentMa: number; durationSec: number }) =>
-  `${formatMa(p.currentMa)} мА · ${Math.round(p.durationSec / 60)} мин`;
+/** Режим «по часам врача» хранится как процедура на 4 часа (страховка) — на экране показываем как «по часам врача». */
+export const INFINITE_SEC = 4 * 3600;
+export const isInfinite = (s: { durationSec: number } | null | undefined) => !!s && s.durationSec >= INFINITE_SEC;
+
+/** Параметры: у назначенной записи — только ток (время врач выбирает на приборе), у идущей процедуры — ток и время. */
+export const paramsShort = (p: { currentMa: number; durationSec: number; status?: string }) => {
+  if (!p.status) return `${formatMa(p.currentMa)} мА`;
+  const time = isInfinite(p) ? 'по часам врача' : `${Math.round(p.durationSec / 60)} мин`;
+  return `${formatMa(p.currentMa)} мА · ${time}`;
+};
 
 // ---------- статусы ----------
 export type Tone = 'green' | 'blue' | 'teal' | 'orange' | 'gray' | 'red';
@@ -44,7 +52,7 @@ const SESSION_VIEW: Record<SessionStatus, StatusView> = {
   CONNECTING: { label: 'Подключение', tone: 'orange' },
   READY: { label: 'Готово', tone: 'blue' },
   RUNNING: { label: 'Выполняется', tone: 'green' },
-  PAUSED: { label: 'Пауза', tone: 'orange' },
+  PAUSED: { label: 'Обрыв цепи', tone: 'orange' }, // у прибора нет паузы: время останавливается только при обрыве цепи
   TIME_EXPIRED: { label: 'Время истекло', tone: 'red' },
   COMPLETED: { label: 'Завершено', tone: 'green' },
   STOPPED: { label: 'Остановлено', tone: 'gray' },
@@ -70,7 +78,7 @@ export function appointmentView(a: AppointmentDto): StatusView {
       return { label: 'Отменено', tone: 'gray' };
     case 'IN_PROGRESS':
       if (a.sessionStatus === 'TIME_EXPIRED') return { label: 'Время истекло', tone: 'red' };
-      if (a.sessionStatus === 'PAUSED') return { label: 'Пауза', tone: 'orange' };
+      if (a.sessionStatus === 'PAUSED') return { label: 'Обрыв цепи', tone: 'orange' };
       if (a.sessionStatus === 'RUNNING') return { label: 'Выполняется', tone: 'green' };
       return { label: 'В процессе', tone: 'teal' };
   }

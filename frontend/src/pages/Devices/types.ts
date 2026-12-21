@@ -50,6 +50,25 @@ export interface LimitsDto {
   maxDurationMin: number;
 }
 
+/** Состояние пульта: что выставлено кнопками и что сейчас происходит на приборе. */
+export interface RemoteDto {
+  range: 5 | 50; // диапазон тока, мА
+  stepMa: number; // шаг одного нажатия «+» / «−»
+  maxMa: number; // до какого тока можно поднять (диапазон и предел из «Настроек»)
+  started: boolean; // нажимали «Старт» (таймер установки времени включён)
+  interval: number | null; // 0 — «по часам врача», 10–30 — минуты, null — не выбрано
+  allowedIntervals: number[]; // какие минуты можно выбрать кнопкой «Время» для этой записи
+  infiniteAllowed: boolean; // доступен ли режим «по часам врача»
+  circuit: boolean; // цепь замкнута (пациент подключён)
+  currentMa: number; // ток на выходе прямо сейчас
+  setMa: number; // установленное значение тока (прибор помнит его при обрыве цепи)
+  atLimit: boolean; // ток дошёл до предела
+  circuitBroken: boolean; // обрыв цепи во время процедуры
+  targetMa: number | null; // до какого тока сейчас плавно растёт ток (если врач задал число)
+  infinite: boolean; // идёт процедура «по часам врача»
+  sound: 'short' | 'long' | 'finish' | null; // сигнал, который подал прибор в ответ на последнее нажатие
+}
+
 export interface DeviceDto {
   id: number;
   name: string;
@@ -60,6 +79,7 @@ export interface DeviceDto {
   session: SessionDto | null; // текущая (незавершённая) процедура
   assignment: AssignmentDto | null; // ближайшая запись, привязанная к аппарату (durationSec — длительность записи из расписания)
   limits: LimitsDto;
+  remote: RemoteDto;
 }
 
 export interface HistoryItemDto {

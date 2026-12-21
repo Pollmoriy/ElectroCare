@@ -9,8 +9,8 @@ import pg from 'pg';
 // Таблица создаётся автоматически при первом обращении, поэтому ничего вручную
 // в схеме Prisma менять и миграции запускать не нужно.
 
-/** Жёсткие границы аппарата: выше или ниже врач задать пределы не может. */
-export const HARD = { minCurrentMa: 0.1, maxCurrentMa: 50, minDurationMin: 1, maxDurationMin: 60 } as const;
+/** Жёсткие границы аппарата: выше или ниже врач задать пределы не может. Время у прибора — от 10 до 30 минут, ток — до 50 мА. */
+export const HARD = { minCurrentMa: 0.02, maxCurrentMa: 50, minDurationMin: 10, maxDurationMin: 30 } as const;
 
 export interface Limits {
   minCurrentMa: number;
@@ -19,7 +19,7 @@ export interface Limits {
   maxDurationMin: number;
 }
 
-export const DEFAULT_LIMITS: Limits = { minCurrentMa: 1, maxCurrentMa: 50, minDurationMin: 1, maxDurationMin: 60 };
+export const DEFAULT_LIMITS: Limits = { minCurrentMa: 0.02, maxCurrentMa: 50, minDurationMin: 10, maxDurationMin: 30 };
 
 let pool: pg.Pool | null = null;
 let ready: Promise<unknown> | null = null;
@@ -56,6 +56,13 @@ export async function setSetting(key: string, value: string): Promise<void> {
   );
 }
 
+/** Все настройки, ключ которых начинается с prefix (ключ → значение). */
+export async function getSettingsByPrefix(prefix: string): Promise<Map<string, string>> {
+  await ensureTable();
+  const res = await pool!.query<{ key: string; value: string }>('SELECT "key", "value" FROM "AppSetting" WHERE "key" LIKE $1', [`${prefix}%`]);
+  return new Map(res.rows.map((r) => [r.key, r.value]));
+}
+
 /** Проверка пределов; возвращает аккуратные числа или кидает понятную ошибку. */
 export function checkLimits(l: Limits): Limits {
   const { minCurrentMa, maxCurrentMa, minDurationMin, maxDurationMin } = l;
@@ -82,12 +89,27 @@ export function checkLimits(l: Limits): Limits {
   };
 }
 
-/** Текущие пределы (если врач ничего не менял — значения по умолчанию). */
+/**
+ * Пределы значений для аппарата. Они ЗАФИКСИРОВАНЫ по характеристикам прибора (ток 0,02–50 мА, время 10–30 минут
+ * и режим «по часам врача») и врачом не меняются. Раньше значения можно было сохранять — старые записи игнорируются.
+ */
 export async function getLimits(): Promise<Limits> {
+  return { ...DEFAULT_LIMITS };
+}
+
+/** Прежний способ: пределы из базы (больше не используется). */
+export async function getSavedLimits(): Promise<Limits> {
   const raw = await getSetting('limits');
   if (!raw) return { ...DEFAULT_LIMITS };
   try {
-    return { ...DEFAULT_LIMITS, ...(JSON.parse(raw) as Partial<Limits>) };
+    // старые сохранённые значения подтягиваем к границам прибора (время 10–30 мин)
+    const l = { ...DEFAULT_LIMITS, ...(JSON.parse(raw) as Partial<Limits>) };
+    return {
+      minCurrentMa: Math.max(HARD.minCurrentMa, l.minCurrentMa),
+      maxCurrentMa: Math.min(HARD.maxCurrentMa, l.maxCurrentMa),
+      minDurationMin: Math.max(HARD.minDurationMin, l.minDurationMin),
+      maxDurationMin: Math.min(HARD.maxDurationMin, l.maxDurationMin),
+    };
   } catch {
     return { ...DEFAULT_LIMITS };
   }

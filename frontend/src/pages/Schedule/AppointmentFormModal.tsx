@@ -28,7 +28,7 @@ export default function AppointmentFormModal({ mode, start, roomId: initialRoom,
   const [picked, setPicked] = useState<PatientOptionDto | null>(null);
   const [date, setDate] = useState(toDateInput(start));
   const [time, setTime] = useState(toTimeInput(start));
-  const [duration, setDuration] = useState(appointment?.durationMin ?? 15);
+  const duration = 30; // запись в расписании всегда на 30 минут — это самое долгое время процедуры на приборе, врач длительность не выбирает
   const [roomId, setRoomId] = useState<number | null>(appointment?.room.id ?? initialRoom ?? rooms[0]?.id ?? null);
   const [deviceId, setDeviceId] = useState<number | null>(appointment?.device?.id ?? null);
   const [deviceTouched, setDeviceTouched] = useState(false);
@@ -74,12 +74,8 @@ export default function AppointmentFormModal({ mode, start, roomId: initialRoom,
     return (options?.patients ?? []).filter((p) => !q || p.fullName.toLowerCase().includes(q)).slice(0, 8);
   }, [options, query]);
 
-  const minDur = options?.limits.minDurationMin ?? 1;
-  const maxDur = options?.limits.maxDurationMin ?? 60;
-
   const choose = (p: PatientOptionDto) => {
     setPicked(p);
-    setDuration(Math.min(maxDur, Math.max(minDur, p.durationMin))); // подгоняем под пределы из «Настроек»
     setError(null);
   };
 
@@ -88,9 +84,6 @@ export default function AppointmentFormModal({ mode, start, roomId: initialRoom,
     if (!editing && !picked) return setError('Выберите пациента');
     if (roomId === null) return setError('Выберите кабинет');
     if (!startAt) return setError('Укажите дату и время');
-    if (!Number.isInteger(duration) || duration < minDur || duration > maxDur) {
-      return setError(`Длительность процедуры — от ${minDur} до ${maxDur} мин (пределы задаются в «Настройки → Устройства»)`);
-    }
 
     setSaving(true);
     try {
@@ -173,7 +166,7 @@ export default function AppointmentFormModal({ mode, start, roomId: initialRoom,
         {/* ---- когда и где ---- */}
         <section>
           <h4>2. Когда</h4>
-          <div className="sch-row">
+          <div className="sch-row" style={{ gridTemplateColumns: '1.3fr 1fr' }}>
             <label>
               Дата
               <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
@@ -182,17 +175,8 @@ export default function AppointmentFormModal({ mode, start, roomId: initialRoom,
               Время начала
               <input type="time" step={300} value={time} onChange={(e) => setTime(e.target.value)} />
             </label>
-            <label>
-              Длительность, мин
-              <input type="number" min={minDur} max={maxDur} step={1} value={duration} onChange={(e) => setDuration(Number(e.target.value))} />
-            </label>
           </div>
-          {endAt && <p className="sch-muted">Закончится в {formatTime(endAt)}</p>}
-          {options && (
-            <p className="sch-muted">
-              Допустимая длительность - от {minDur} до {maxDur} мин. Именно столько времени можно поставить на аппарате.
-            </p>
-          )}
+          {endAt && <p className="sch-muted">Запись на 30 минут — до {formatTime(endAt)}</p>}
         </section>
 
         <section>

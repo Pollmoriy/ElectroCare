@@ -14,7 +14,7 @@ const SESSION_VIEW: Record<SessionStatus, StatusView> = {
   CONNECTING: { label: 'Подключение', tone: 'orange' },
   READY: { label: 'Готово', tone: 'blue' },
   RUNNING: { label: 'Выполняется', tone: 'green' },
-  PAUSED: { label: 'Пауза', tone: 'orange' },
+  PAUSED: { label: 'Обрыв цепи', tone: 'orange' }, // у прибора нет кнопки паузы: время останавливается только при обрыве цепи
   TIME_EXPIRED: { label: 'Время истекло', tone: 'red' },
   COMPLETED: { label: 'Завершено', tone: 'green' },
   STOPPED: { label: 'Остановлено', tone: 'gray' },

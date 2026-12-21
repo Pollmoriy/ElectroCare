@@ -5,14 +5,15 @@ interface Props {
   totalSec: number;
   tone: 'blue' | 'orange' | 'red' | 'gray';
   caption?: string;
+  fill?: number; // если задано — кольцо заполнено на эту долю (0–1); для режима «по часам врача»
 }
 
 const R = 62;
 const C = 2 * Math.PI * R;
 
 /** Круговой таймер: в центре оставшееся время, по кругу — доля оставшегося. */
-export default function TimerRing({ remainingSec, totalSec, tone, caption }: Props) {
-  const fraction = remainingSec !== null && totalSec > 0 ? Math.min(1, remainingSec / totalSec) : 0;
+export default function TimerRing({ remainingSec, totalSec, tone, caption, fill }: Props) {
+  const fraction = fill ?? (remainingSec !== null && totalSec > 0 ? Math.min(1, remainingSec / totalSec) : 0);
   return (
     <div className={`dash-ring dash-ring-${tone}`}>
       <svg viewBox="0 0 160 160" width="150" height="150" aria-hidden="true">

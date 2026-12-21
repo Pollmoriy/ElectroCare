@@ -1,5 +1,5 @@
-import { ArrowRight, Check, Pause, Play } from 'lucide-react';
-import { badgeClass, deviceView, formatClock, paramsOf, paramsShort, patientOf } from './format';
+import { ArrowRight, Check } from 'lucide-react';
+import { badgeClass, deviceView, formatClock, isInfinite, paramsOf, paramsShort, patientOf } from './format';
 import { remainingNow } from './useDashboard';
 import type { DeviceItem } from './types';
 
@@ -9,8 +9,8 @@ interface Props {
   selectedId: number | null;
   busy: boolean;
   onSelect: (id: number) => void;
-  onPause: (item: DeviceItem) => void;
-  onResume: (item: DeviceItem) => void;
+  onPause?: (item: DeviceItem) => void; // у прибора нет паузы — свойства оставлены, чтобы не менять главную страницу
+  onResume?: (item: DeviceItem) => void;
   onConfirm: (item: DeviceItem) => void;
   onOpenDevices: () => void;
 }
@@ -20,11 +20,19 @@ function Remaining({ item, now }: { item: DeviceItem; now: number }) {
   if (!s) return <span className="dash-muted">—:—</span>;
   if (s.status === 'TIME_EXPIRED') return <span className="dash-clock is-red">00:00</span>;
   const cls = s.status === 'PAUSED' ? 'dash-clock is-orange' : 'dash-clock';
+  if (isInfinite(s)) {
+    // «по часам врача»: таймера нет — показываем, сколько уже идёт процедура
+    return (
+      <span className={cls}>
+        {formatClock(s.durationSec - remainingNow(item, now))} <small className="dash-muted">прошло</small>
+      </span>
+    );
+  }
   return <span className={cls}>{formatClock(remainingNow(item, now))}</span>;
 }
 
 export default function ActiveProcedures({
-  items, now, selectedId, busy, onSelect, onPause, onResume, onConfirm, onOpenDevices,
+  items, now, selectedId, busy, onSelect, onConfirm, onOpenDevices,
 }: Props) {
   return (
     <section className="card dash-block">
@@ -84,14 +92,9 @@ export default function ActiveProcedures({
                     <span className={badgeClass(view.tone)}>{view.label}</span>
                   </td>
                   <td className="dash-actions" onClick={(e) => e.stopPropagation()}>
-                    {st === 'RUNNING' && (
-                      <button className="dash-icon-btn is-round" title="Поставить на паузу" aria-label="Пауза" disabled={busy} onClick={() => onPause(item)}>
-                        <Pause size={20} />
-                      </button>
-                    )}
-                    {st === 'PAUSED' && (
-                      <button className="dash-icon-btn is-round" title="Продолжить" aria-label="Продолжить" disabled={busy} onClick={() => onResume(item)}>
-                        <Play size={20} />
+                    {(st === 'RUNNING' || st === 'PAUSED') && (
+                      <button className="dash-icon-btn is-round" title="Открыть пульт аппарата" aria-label="Открыть пульт аппарата" onClick={onOpenDevices}>
+                        <ArrowRight size={20} />
                       </button>
                     )}
                     {st === 'TIME_EXPIRED' && (

@@ -21,6 +21,8 @@ const ACTIVE_SESSION = ['WAITING', 'CONNECTING', 'READY', 'RUNNING', 'PAUSED', '
 
 // Запись «просрочена»: время прошло, а процедура так и не началась (пациент не пришёл)
 const PRE_START = ['WAITING', 'CONNECTING', 'READY'] as const;
+// Запись в расписании всегда на 30 минут — это самое длинное время процедуры на приборе, врач длительность не выбирает.
+const SLOT_MIN = 30;
 const isStale = (a: { status: string; startsAt: Date; durationMin: number }) =>
   a.status === 'SCHEDULED' && a.startsAt.getTime() + a.durationMin * 60000 < Date.now();
 
@@ -140,7 +142,7 @@ export class ScheduleService {
     if (!patient) throw new NotFoundException('Пациент не найден');
 
     const course = await this.pickCourse(dto.patientId, dto.courseId);
-    const durationMin = await this.checkDuration(dto.durationMin ?? course.durationMin);
+    const durationMin = SLOT_MIN;
 
     const used = (
       await db.orm.public.Appointment.where({ courseId: course.id })
@@ -179,7 +181,7 @@ export class ScheduleService {
     }
 
     const startsAt = dto.startsAt !== undefined ? this.parseDate(dto.startsAt, 'startsAt') : appt.startsAt;
-    const durationMin = await this.checkDuration(dto.durationMin ?? appt.durationMin);
+    const durationMin = SLOT_MIN;
     const roomId = dto.roomId ?? appt.roomId;
     const deviceId = dto.deviceId === undefined ? appt.deviceId : dto.deviceId;
 
@@ -226,17 +228,6 @@ export class ScheduleService {
     const d = new Date(value ?? '');
     if (!value || Number.isNaN(d.getTime())) throw new BadRequestException(`Неверная дата (${field})`);
     return d;
-  }
-
-  /** Длительность записи должна укладываться в пределы из «Настройки → Устройства» — иначе процедуру не запустить. */
-  private async checkDuration(min: number): Promise<number> {
-    const l = await getLimits();
-    if (!Number.isInteger(min) || min < l.minDurationMin || min > l.maxDurationMin) {
-      throw new BadRequestException(
-        `Длительность процедуры — от ${l.minDurationMin} до ${l.maxDurationMin} мин (пределы задаются в «Настройки → Устройства»)`,
-      );
-    }
-    return min;
   }
 
   /** Удаляем «заготовки» процедур записи, которые так и не запускались, — они держали аппарат за пациентом. */
