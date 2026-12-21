@@ -407,6 +407,10 @@ export class PatientsService {
       freqMaxHz: dto.freqMaxHz ?? DEFAULTS.freqMaxHz,
       durationMin: dto.durationMin ?? DEFAULTS.durationMin,
     });
+    // Прибор умеет ставить время только 10, 15, 20, 25 или 30 минут
+    if (![10, 15, 20, 25, 30].includes(params.durationMin)) {
+      throw new BadRequestException('Время процедуры на приборе — 10, 15, 20, 25 или 30 минут');
+    }
     // Пределы тока и таймера из «Настройки → Устройства»
     await assertWithinLimits(params.currentMa, params.durationMin);
     return { name, totalProcedures: total, ...params };

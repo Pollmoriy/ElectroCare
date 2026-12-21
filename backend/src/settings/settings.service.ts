@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { db } from '../../prisma/db.js';
 import { UpdateLimitsDto, UpdateSettingsDto } from './dto/update-settings.dto.js';
-import { DEFAULT_LIMITS, HARD, getLimits, getSetting, saveLimits, setSetting, type Limits } from './limits.js';
+import { DEFAULT_LIMITS, HARD, getLimits, getSetting, setSetting, type Limits } from './limits.js';
 import type { BackupResultDto, SettingsDto, UserSettingsDto } from './settings.types.js';
 
 const APP_VERSION = '1.0.0';
@@ -57,14 +57,9 @@ export class SettingsService {
     return this.get();
   }
 
-  async saveLimits(dto: UpdateLimitsDto): Promise<SettingsDto> {
-    await saveLimits({
-      minCurrentMa: Number(dto?.minCurrentMa),
-      maxCurrentMa: Number(dto?.maxCurrentMa),
-      minDurationMin: Number(dto?.minDurationMin),
-      maxDurationMin: Number(dto?.maxDurationMin),
-    });
-    return this.get();
+  /** Пределы зафиксированы по характеристикам прибора — менять их нельзя. */
+  async saveLimits(_dto: UpdateLimitsDto): Promise<SettingsDto> {
+    throw new ConflictException('Пределы тока и времени зафиксированы по характеристикам прибора и не меняются');
   }
 
   /** Резервная копия: все данные приложения одним JSON-файлом в папке backend/backups. */

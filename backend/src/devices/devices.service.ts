@@ -5,16 +5,36 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { db } from '../../prisma/db.js';
-import { assertWithinLimits, getLimits, type Limits } from '../settings/limits.js';
+import { getLimits, getSetting, getSettingsByPrefix, setSetting, type Limits } from '../settings/limits.js';
+import {
+  COMMANDS,
+  INFINITE,
+  INFINITE_SEC,
+  INITIAL_SETTINGS,
+  INTERVALS,
+  PROBE_LIMIT,
+  STEP_MA,
+  cycleInterval,
+  rampCurrent,
+  resetKeepCircuit,
+  stepCurrent,
+  toggleRange,
+  type DeviceCommand,
+  type DeviceSettings,
+  type DeviceSound,
+  type RangeMa,
+} from './device-firmware.js';
+import { CommandDto } from './dto/command.dto.js';
 import { CreateDeviceDto } from './dto/create-device.dto.js';
 import { UpdateDeviceDto } from './dto/update-device.dto.js';
-import { AssignDto, StartSessionDto } from './dto/session-actions.dto.js';
+import { AssignDto } from './dto/session-actions.dto.js';
 import type {
   AssignmentDto,
   AvailableAppointmentDto,
   DeviceDto,
   HistoryItemDto,
   PatientBrief,
+  RemoteDto,
   RoomDto,
   SessionDto,
 } from './devices.types.js';
@@ -26,6 +46,8 @@ const OPEN_APPOINTMENT = ['SCHEDULED', 'IN_PROGRESS'] as const;
 const REAL_STATUSES = ['RUNNING', 'PAUSED', 'TIME_EXPIRED'];
 // «Заготовка» процедуры, которая ещё не запускалась. Она не должна ничего блокировать.
 const PRE_START_STATUSES = ['WAITING', 'CONNECTING', 'READY'];
+
+const fmt = (n: number) => String(n).replace('.', ',');
 
 type ApptTimes = { status: string; startsAt: Date; durationMin: number };
 
@@ -47,6 +69,7 @@ function shortName(p: PatientRow): PatientBrief {
 
 type SessionRow = {
   id: number;
+  deviceId: number;
   status: string;
   appointmentId: number;
   currentMa: number;
@@ -83,12 +106,14 @@ export class DevicesService {
         .all(),
     ]);
     const limits = await getLimits();
+    const states = await getSettingsByPrefix('device-state:'); // что выставлено на каждом приборе кнопками
+    await this.settleRamps(devices, sessions, states);
     // Просроченные записи («пациент вчера не пришёл») аппарату не назначены — их нужно записать заново
     const live = appointments.filter(isLive);
     return devices.map((d) => {
       const session = sessions.find((s) => s.deviceId === d.id && REAL_STATUSES.includes(s.status)) ?? null;
       const appt = live.find((a) => a.deviceId === d.id) ?? null;
-      return this.toDto(d, session, appt, limits);
+      return this.toDto(d, session, appt, limits, this.parseState(states.get(`device-state:${d.id}`)));
     });
   }
 
@@ -245,25 +270,196 @@ export class DevicesService {
 
   // ---------- процедура на аппарате ----------
 
-  async startSession(id: number, dto: StartSessionDto): Promise<DeviceDto> {
+  /** Нажатие кнопки на пульте. Приложение только пересылает нажатие — как поведёт себя прибор, решают правила из device-firmware.ts. */
+  async command(id: number, dto: CommandDto): Promise<DeviceDto> {
+    const command = dto?.command as DeviceCommand;
+    if (!COMMANDS.includes(command)) throw new BadRequestException('Неизвестная кнопка');
     const device = await this.getRow(id);
     if (device.connectionStatus !== 'CONNECTED') {
-      throw new ConflictException('Сначала подключите аппарат');
-    }
-    const sessions = await this.activeSessions(); // заодно убирает «залежавшиеся» заготовки процедур
-    if (sessions.some((s) => s.deviceId === id && REAL_STATUSES.includes(s.status))) {
-      throw new ConflictException('На аппарате уже есть незавершённая процедура');
+      throw new ConflictException('Аппарат не подключён. Сначала нажмите «Подключить»');
     }
 
-    const all = await db.orm.public.Appointment.where((a) => a.status.in([...OPEN_APPOINTMENT]))
-      .where({ deviceId: id })
-      .include('course')
-      .orderBy((a) => a.startsAt.asc())
-      .all();
-    const open = all.filter(isLive); // просроченные записи (пациент не пришёл) не запускаем
-    const appt = dto.appointmentId ? open.find((a) => a.id === dto.appointmentId) : open[0];
+    const sessions = await this.activeSessions(); // заодно убирает «залежавшиеся» заготовки процедур
+    const session = sessions.find((s) => s.deviceId === id && REAL_STATUSES.includes(s.status)) ?? null;
+    const state = await this.loadState(id);
+    const limits = await getLimits();
+    const live = await this.liveAppointments(id);
+    const appt = live[0] ?? null;
+    const procedure = session && session.status !== 'TIME_EXPIRED' ? session : null; // процедура идёт (ток формируется или обрыв цепи)
+    const infinite = !!procedure && procedure.durationSec >= INFINITE_SEC; // «по часам врача»
+    let sound: DeviceSound = 'short'; // каждое нажатие сопровождается коротким сигналом, если ниже не сказано иное
+
+    switch (command) {
+      case 'START': {
+        // Старт включает таймер установки времени. Повторное нажатие, как и нажатие во время процедуры, прибор игнорирует — без звука.
+        if (procedure || state.started) {
+          sound = null;
+          break;
+        }
+        if (!appt) throw new ConflictException('Сначала привяжите пациента к аппарату');
+        state.started = true;
+        state.interval = this.infiniteAllowed(limits) ? INFINITE : null;
+        await this.saveState(id, state);
+        break;
+      }
+      case 'TIME': {
+        if (!state.started || procedure) {
+          sound = null; // пока не нажат «Старт» (и во время процедуры) кнопка «Время» не действует
+          break;
+        }
+        if (!appt) throw new ConflictException('Сначала привяжите пациента к аппарату');
+        const allowed = this.allowedIntervals(limits, appt.durationMin);
+        if (allowed.length === 0) throw new ConflictException(this.noIntervalMessage(limits, appt.durationMin));
+        state.interval = cycleInterval(state.interval, allowed);
+        await this.saveState(id, state);
+        break;
+      }
+      case 'RANGE': {
+        if (procedure) {
+          // Попытка переключить диапазон во время процедуры равносильна «Стоп»
+          return this.withSound(infinite ? await this.completeSession(id, procedure) : await this.stopSession(id), 'finish');
+        }
+        const target = toggleRange(state.range);
+        if (target === 50 && limits.maxCurrentMa <= 5) {
+          throw new ConflictException(`В настройках предел тока ${fmt(limits.maxCurrentMa)} мА — диапазон 50 мА недоступен`);
+        }
+        if (target === 5 && limits.minCurrentMa > 5) {
+          throw new ConflictException(`В настройках минимальный ток ${fmt(limits.minCurrentMa)} мА — диапазон 5 мА не подходит`);
+        }
+        state.range = target;
+        await this.saveState(id, state);
+        break;
+      }
+      case 'PLUS':
+      case 'MINUS': {
+        const direction = command === 'PLUS' ? 1 : -1;
+        if (session?.status === 'TIME_EXPIRED') {
+          sound = null;
+          break;
+        }
+        if (procedure) {
+          if (procedure.status === 'PAUSED') break; // обрыв цепи — ток нулевой, кнопки ничего не меняют
+          const range = this.rangeOf(state, procedure);
+          const base = this.currentOf(procedure, state); // если ток плавно рос — продолжаем с того места, где он сейчас
+          const { value } = stepCurrent(base, range, direction, !!dto.fast, limits.maxCurrentMa);
+          await db.orm.public.Session.where({ id: procedure.id }).update({ currentMa: value });
+          if (state.ramp) {
+            state.ramp = null; // ручное нажатие отменяет плавный подъём
+            await this.saveState(id, state);
+          }
+          break;
+        }
+        // Процедуры ещё нет
+        if (!state.circuit) {
+          // Пациент не подключён: ток не формируется. На 4-м нажатии «+» (0,08 мА) прибор подаёт длинный сигнал.
+          state.probe = direction === 1 ? Math.min(PROBE_LIMIT, state.probe + 1) : Math.max(0, state.probe - 1);
+          await this.saveState(id, state);
+          if (direction === 1 && state.probe >= PROBE_LIMIT) sound = 'long';
+          break;
+        }
+        if (direction === -1) break; // ток нулевой — уменьшать нечего
+        // Пациент подключён, врач нажал «+» → формируется ток, процедура начинается
+        if (!state.started) throw new ConflictException('Сначала нажмите «Старт» и выберите время кнопкой «Время»');
+        if (state.interval === null) throw new ConflictException('Выберите время кнопкой «Время»');
+        await this.beginProcedure(id, state, limits, sessions, live);
+        break;
+      }
+      case 'SET_CURRENT': {
+        // Врач выбирает нужное число, а прибор сам плавно доводит до него ток
+        const wanted = Number(dto.targetMa);
+        if (!Number.isFinite(wanted)) throw new BadRequestException('Укажите ток числом');
+        if (session?.status === 'TIME_EXPIRED') {
+          sound = null;
+          break;
+        }
+        if (procedure?.status === 'PAUSED') throw new ConflictException('Сначала восстановите контакт электродов');
+        const range = procedure ? this.rangeOf(state, procedure) : state.range;
+        const step = STEP_MA[range];
+        const top = Math.min(range, limits.maxCurrentMa);
+        const target = Math.round((Math.round(wanted / step) * step) * 100) / 100;
+        if (target <= 0) throw new BadRequestException('Ток должен быть больше нуля');
+        if (target > top + 1e-9) {
+          throw new BadRequestException(`На диапазоне ${range} мА ток не может быть больше ${fmt(top)} мА. Другой диапазон выбирают кнопкой «Диапазон».`);
+        }
+        if (procedure) {
+          const now = this.currentOf(procedure, state);
+          await db.orm.public.Session.where({ id: procedure.id }).update({ currentMa: now });
+          state.ramp = { from: now, to: target, at: Date.now() };
+        } else {
+          if (!state.started) throw new ConflictException('Сначала нажмите «Старт» и выберите время кнопкой «Время»');
+          if (state.interval === null) throw new ConflictException('Выберите время кнопкой «Время»');
+          await this.beginProcedure(id, state, limits, sessions, live, 0); // процедура началась, ток поднимается с нуля
+          state.ramp = { from: 0, to: target, at: Date.now() };
+        }
+        await this.saveState(id, state);
+        break;
+      }
+      case 'PATIENT_CONNECT': {
+        // Контакт электродов восстановлен: ток возвращается к прежнему значению, время продолжает идти
+        sound = null;
+        if (session?.status !== 'PAUSED') break;
+        state.circuit = true;
+        await this.saveState(id, state);
+        await db.orm.public.Session.where({ id: session.id }).update({ status: 'RUNNING', lastResumedAt: new Date() });
+        await this.notify(`Контакт восстановлен: ${device.code}, ${session.patient ? shortName(session.patient).shortName : 'пациент'}. Ток возвращён, время продолжается.`, 'CIRCUIT_RESTORED');
+        break;
+      }
+      case 'PATIENT_DISCONNECT': {
+        // Обрыв цепи: ток падает до нуля, отсчёт времени останавливается, а врач получает уведомление
+        sound = null;
+        if (session?.status !== 'RUNNING') break;
+        const now = this.currentOf(session, state);
+        state.circuit = false;
+        state.ramp = null;
+        await this.saveState(id, state);
+        await db.orm.public.Session.where({ id: session.id }).update({
+          status: 'PAUSED',
+          currentMa: now,
+          elapsedSec: elapsedNow(session),
+          lastResumedAt: null,
+        });
+        await this.notify(`Обрыв цепи: ${device.code}, ${session.patient ? shortName(session.patient).shortName : 'пациент'}. Ток отключён, время остановлено. Проверьте электроды.`, 'CIRCUIT_BREAK');
+        break;
+      }
+      case 'STOP': {
+        if (session?.status === 'TIME_EXPIRED') {
+          throw new ConflictException('Время процедуры истекло. Снимите аппарат и нажмите «Подтвердить завершение»');
+        }
+        if (procedure) {
+          // «По часам врача»: врач сам решает, когда закончить, — процедура засчитывается.
+          // Остальные режимы: досрочная остановка, процедура не засчитывается.
+          return this.withSound(infinite ? await this.completeSession(id, procedure) : await this.stopSession(id), 'finish');
+        }
+        if (!state.started) {
+          sound = null; // пока «Старт» не нажимали, «Стоп» не действует
+          break;
+        }
+        await this.saveState(id, resetKeepCircuit(state)); // исходное состояние: индикаторы времени гаснут
+        break;
+      }
+    }
+    return this.withSound(await this.findOne(id), sound);
+  }
+
+  private withSound(device: DeviceDto, sound: DeviceSound): DeviceDto {
+    return { ...device, remote: { ...device.remote, sound } };
+  }
+
+  /** Врач нажал «+» при подключённом пациенте: ток пошёл, процедура началась, время отсчитывается. */
+  private async beginProcedure(
+    id: number,
+    state: DeviceSettings,
+    limits: Limits,
+    sessions: Awaited<ReturnType<DevicesService['activeSessions']>>,
+    live: Awaited<ReturnType<DevicesService['liveAppointments']>>,
+    startMa?: number,
+  ) {
+    const appt = live[0];
     if (!appt) {
-      if (all.length > 0) {
+      const stale = await db.orm.public.Appointment.where((a) => a.status.in([...OPEN_APPOINTMENT]))
+        .where({ deviceId: id })
+        .all();
+      if (stale.length > 0) {
         throw new ConflictException('Время записи уже прошло. Запишите пациента заново на странице «Расписание»');
       }
       throw new BadRequestException('К аппарату не привязан пациент');
@@ -274,19 +470,10 @@ export class DevicesService {
       throw new ConflictException('У пациента уже идёт процедура на другом аппарате');
     }
 
-    // Время по умолчанию — из записи в расписании; больше, чем в записи, поставить нельзя
-    const params = {
-      currentMa: dto.currentMa ?? appt.course!.currentMa,
-      freqMinHz: dto.freqMinHz ?? appt.course!.freqMinHz,
-      freqMaxHz: dto.freqMaxHz ?? appt.course!.freqMaxHz,
-      durationSec: Math.round((dto.durationMin ?? appt.durationMin) * 60),
-    };
-    if (params.durationSec > appt.durationMin * 60) {
-      throw new BadRequestException(
-        `В расписании запись на ${appt.durationMin} мин — время процедуры не может быть больше. Чтобы увеличить, измените длительность записи в «Расписании».`,
-      );
+    const interval = state.interval!;
+    if (!this.allowedIntervals(limits, appt.durationMin).includes(interval)) {
+      throw new ConflictException(`Выбранное время не подходит: ${this.noIntervalMessage(limits, appt.durationMin)}`);
     }
-    await this.validateParams(params);
 
     // «Заготовки» процедур этого пациента и этого аппарата больше не нужны — убираем, чтобы не мешали
     for (const s of sessions) {
@@ -295,6 +482,7 @@ export class DevicesService {
       }
     }
 
+    const first = startMa ?? stepCurrent(0, state.range, 1, false, limits.maxCurrentMa).value;
     const now = new Date();
     await db.transaction(async (tx) => {
       await tx.orm.public.Session.create({
@@ -303,33 +491,113 @@ export class DevicesService {
         courseId: appt.courseId,
         deviceId: id,
         status: 'RUNNING',
-        ...params,
+        currentMa: first,
+        freqMinHz: appt.course!.freqMinHz, // частота у этого прибора не настраивается — поле осталось для совместимости
+        freqMaxHz: appt.course!.freqMaxHz,
+        durationSec: interval === INFINITE ? INFINITE_SEC : interval * 60,
         elapsedSec: 0,
         startedAt: now,
         lastResumedAt: now,
       });
       await tx.orm.public.Appointment.where({ id: appt.id }).update({ status: 'IN_PROGRESS' });
     });
+  }
+
+  /** «По часам врача»: врач закончил процедуру кнопкой «Стоп» — она засчитывается в курс. */
+  private async completeSession(id: number, s: SessionRow): Promise<DeviceDto> {
+    const state = await this.loadState(id);
+    const finalMa = this.currentOf(s, state);
+    const now = new Date();
+    await db.transaction(async (tx) => {
+      const session = await tx.orm.public.Session.where({ id: s.id }).firstOrThrow();
+      await tx.orm.public.Session.where({ id: s.id }).update({
+        status: 'COMPLETED',
+        currentMa: finalMa,
+        elapsedSec: elapsedNow(s),
+        lastResumedAt: null,
+        endedAt: now,
+        confirmedAt: now,
+      });
+      await tx.orm.public.Appointment.where({ id: s.appointmentId }).update({ status: 'COMPLETED' });
+      const course = await tx.orm.public.Course.where({ id: session.courseId }).firstOrThrow();
+      const done = course.completedProcedures + 1;
+      await tx.orm.public.Course.where({ id: course.id }).update({
+        completedProcedures: done,
+        status: done >= course.totalProcedures ? 'COMPLETED' : course.status,
+      });
+    });
+    await this.saveState(id, resetKeepCircuit(state));
     return this.findOne(id);
   }
 
-  async pauseSession(id: number): Promise<DeviceDto> {
-    const s = await this.requireSession(id, ['RUNNING'], 'Поставить на паузу можно только идущую процедуру');
-    await db.orm.public.Session.where({ id: s.id }).update({
-      status: 'PAUSED',
-      elapsedSec: elapsedNow(s),
-      lastResumedAt: null,
-    });
-    return this.findOne(id);
+  /** Уведомление врачу от устройства (появится в колокольчике). Учитывает, включены ли уведомления. */
+  private async notify(message: string, type: string): Promise<void> {
+    try {
+      const user = await db.orm.public.User.orderBy((u) => u.id.asc()).first();
+      const settings = user ? await db.orm.public.UserSettings.where({ userId: user.id }).first() : null;
+      if (settings && !settings.notifyTimerFinished && !settings.notifyMissed) return; // врач выключил уведомления
+      await db.orm.public.Notification.create({ userId: user?.id ?? null, type: `${type}:${Date.now()}`, message });
+    } catch {
+      // уведомление не получилось создать — процедуру из-за этого не ломаем
+    }
   }
 
-  async resumeSession(id: number): Promise<DeviceDto> {
-    const s = await this.requireSession(id, ['PAUSED'], 'Продолжить можно только процедуру на паузе');
-    await db.orm.public.Session.where({ id: s.id }).update({
-      status: 'RUNNING',
-      lastResumedAt: new Date(),
-    });
-    return this.findOne(id);
+  /** Диапазон, в котором сейчас работает процедура (на старых записях определяем по току). */
+  private rangeOf(state: DeviceSettings, s: SessionRow): RangeMa {
+    return s.currentMa > 5 || (state.ramp && state.ramp.to > 5) ? 50 : state.range;
+  }
+
+  /** Ток на выходе сейчас: если врач задал число, ток плавно растёт, и здесь считается, докуда он уже дошёл. */
+  private currentOf(s: SessionRow | null, state: DeviceSettings): number {
+    if (!s) return 0;
+    if (s.status === 'RUNNING' && state.ramp) return rampCurrent(state.ramp, Date.now(), this.rangeOf(state, s)).value;
+    return s.currentMa;
+  }
+
+  /** Когда ток дошёл до нужного значения — записываем его в процедуру и убираем «подъём». */
+  private async settleRamps(
+    devices: { id: number }[],
+    sessions: SessionRow[],
+    states: Map<string, string>,
+  ): Promise<void> {
+    for (const d of devices) {
+      const s = sessions.find((x) => x.deviceId === d.id && x.status === 'RUNNING');
+      const key = `device-state:${d.id}`;
+      if (!s || !states.has(key)) continue;
+      const st = this.parseState(states.get(key));
+      if (!st.ramp) continue;
+      const r = rampCurrent(st.ramp, Date.now(), this.rangeOf(st, s));
+      if (!r.done) continue;
+      await db.orm.public.Session.where({ id: s.id }).update({ currentMa: r.value });
+      s.currentMa = r.value;
+      st.ramp = null;
+      await this.saveState(d.id, st);
+      states.set(key, JSON.stringify(st));
+    }
+  }
+
+  /** У прибора нет кнопки паузы: время останавливается только при обрыве цепи. Методы оставлены, чтобы старые кнопки не ломали сервер. */
+  async pauseSession(_id: number): Promise<DeviceDto> {
+    throw new ConflictException('У этого прибора нет паузы. Чтобы прекратить ток, нажмите «Стоп»');
+  }
+
+  async resumeSession(_id: number): Promise<DeviceDto> {
+    throw new ConflictException('У этого прибора нет паузы. Чтобы прекратить ток, нажмите «Стоп»');
+  }
+
+  /** Таймеры, дошедшие до нуля, переводит в «Время истекло». Его вызывают уведомления. */
+  async syncExpired(): Promise<void> {
+    await this.activeSessions();
+  }
+
+  /**
+   * «Стоп» с экрана (кнопка на главной, «Не засчитывать»): в режиме «по часам врача» врач сам решает, когда закончить, —
+   * процедура засчитывается; во всех остальных случаях это досрочная остановка без зачёта.
+   */
+  async stopProcedure(id: number): Promise<DeviceDto> {
+    const s = await this.requireSession(id, ['RUNNING', 'PAUSED', 'TIME_EXPIRED'], 'Остановить можно только идущую процедуру');
+    if (s.status !== 'TIME_EXPIRED' && s.durationSec >= INFINITE_SEC) return this.completeSession(id, s);
+    return this.stopSession(id);
   }
 
   /** Досрочная остановка. В курс не засчитывается, запись снова становится «запланированной». */
@@ -339,15 +607,18 @@ export class DevicesService {
       ['RUNNING', 'PAUSED', 'TIME_EXPIRED'],
       'Остановить можно только идущую процедуру',
     );
+    const finalMa = this.currentOf(s, await this.loadState(id)); // в историю — ток, до которого дошли
     await db.transaction(async (tx) => {
       await tx.orm.public.Session.where({ id: s.id }).update({
         status: 'STOPPED',
+        currentMa: finalMa,
         elapsedSec: elapsedNow(s),
         lastResumedAt: null,
         endedAt: new Date(),
       });
       await tx.orm.public.Appointment.where({ id: s.appointmentId }).update({ status: 'SCHEDULED' });
     });
+    await this.saveState(id, resetKeepCircuit(await this.loadState(id))); // «Стоп»: прибор в исходное состояние, индикаторы гаснут
     return this.findOne(id);
   }
 
@@ -372,6 +643,7 @@ export class DevicesService {
         status: done >= course.totalProcedures ? 'COMPLETED' : course.status,
       });
     });
+    await this.saveState(id, resetKeepCircuit(await this.loadState(id)));
     return this.findOne(id);
   }
 
@@ -388,16 +660,91 @@ export class DevicesService {
     if (same && same.id !== exceptId) throw new ConflictException(`Код «${code}» уже занят`);
   }
 
-  private async validateParams(p: { currentMa: number; freqMinHz: number; freqMaxHz: number; durationSec: number }) {
-    if (!(p.currentMa > 0 && p.currentMa <= 50)) throw new BadRequestException('Ток должен быть от 0 до 50 мА');
-    if (!(p.freqMinHz > 0 && p.freqMinHz < p.freqMaxHz)) throw new BadRequestException('Неверный диапазон частот');
-    if (!(p.durationSec >= 60 && p.durationSec <= 60 * 60)) throw new BadRequestException('Время — от 1 до 60 минут');
-    // Пределы тока и таймера из «Настройки → Устройства» (врач может ужесточить аппаратные границы)
-    await assertWithinLimits(p.currentMa, p.durationSec / 60);
+  /** «По часам врача» (без таймера) доступно, только если врач не ограничил время процедуры в «Настройках». */
+  private infiniteAllowed(limits: Limits): boolean {
+    return limits.maxDurationMin >= INTERVALS[INTERVALS.length - 1]!;
   }
 
-  async syncExpired(): Promise<void> {
-    await this.activeSessions();
+  /** Что можно выбрать кнопкой «Время»: 10–30 мин в пределах из «Настроек» и не дольше записи в расписании (+ «по часам врача»). */
+  private allowedIntervals(limits: Limits, appointmentMin: number): number[] {
+    const finite: number[] = INTERVALS.filter((v) => v >= limits.minDurationMin && v <= limits.maxDurationMin && v <= appointmentMin);
+    return this.infiniteAllowed(limits) ? [INFINITE, ...finite] : finite;
+  }
+
+  private noIntervalMessage(limits: Limits, appointmentMin: number): string {
+    return (
+      `Запись в расписании на ${appointmentMin} мин, а допустимое время по настройкам — ${limits.minDurationMin}–${limits.maxDurationMin} мин ` +
+      '(прибор поддерживает 10, 15, 20, 25 и 30). Измените длительность записи в «Расписании» или пределы в «Настройки → Устройства».'
+    );
+  }
+
+  /** Записи аппарата, которые ещё актуальны (ближайшая — первая). */
+  private async liveAppointments(deviceId: number) {
+    const rows = await db.orm.public.Appointment.where((a) => a.status.in([...OPEN_APPOINTMENT]))
+      .where({ deviceId })
+      .include('course')
+      .orderBy((a) => a.startsAt.asc())
+      .all();
+    return rows.filter(isLive);
+  }
+
+  private parseState(raw: string | null | undefined): DeviceSettings {
+    try {
+      const j = JSON.parse(raw ?? '') as Partial<DeviceSettings>;
+      const interval = j.interval === INFINITE || (INTERVALS as readonly number[]).includes(j.interval ?? -1) ? (j.interval as number) : null;
+      return {
+        range: j.range === 50 ? 50 : 5,
+        started: j.started === true,
+        interval,
+        circuit: j.circuit !== false,
+        probe: Math.min(PROBE_LIMIT, Math.max(0, Math.round(j.probe ?? 0))),
+        ramp:
+          j.ramp && Number.isFinite(j.ramp.from) && Number.isFinite(j.ramp.to) && Number.isFinite(j.ramp.at)
+            ? { from: j.ramp.from, to: j.ramp.to, at: j.ramp.at }
+            : null,
+      };
+    } catch {
+      return { ...INITIAL_SETTINGS };
+    }
+  }
+
+  private async loadState(id: number): Promise<DeviceSettings> {
+    return this.parseState(await getSetting(`device-state:${id}`));
+  }
+
+  private async saveState(id: number, state: DeviceSettings): Promise<void> {
+    await setSetting(`device-state:${id}`, JSON.stringify(state));
+  }
+
+  /** Состояние пульта для экрана: что выставлено, что разрешено, какой ток сейчас на выходе. */
+  private remote(
+    state: DeviceSettings,
+    s: SessionRow | null,
+    a: Parameters<DevicesService['toAssignment']>[0] | null,
+    limits: Limits,
+  ): RemoteDto {
+    const range: RangeMa = s ? this.rangeOf(state, s) : state.range;
+    const maxMa = Math.min(range, limits.maxCurrentMa);
+    const flowing = s?.status === 'RUNNING'; // ток формируется
+    const set = this.currentOf(s, state); // установленное значение (при обрыве цепи на выходе ноль, но прибор его помнит)
+    const allowed = a ? this.allowedIntervals(limits, a.durationMin) : [];
+    return {
+      range,
+      stepMa: STEP_MA[range],
+      maxMa,
+      started: state.started || !!s,
+      interval: s ? (s.durationSec >= INFINITE_SEC ? INFINITE : Math.round(s.durationSec / 60)) : state.interval,
+      allowedIntervals: allowed.filter((v) => v !== INFINITE),
+      infiniteAllowed: this.infiniteAllowed(limits),
+      circuit: s?.status !== 'PAUSED',
+      currentMa: flowing ? set : 0,
+      setMa: set,
+      atLimit: flowing && set >= maxMa - 1e-9,
+      circuitBroken: s?.status === 'PAUSED',
+      targetMa: flowing && state.ramp ? state.ramp.to : null,
+      infinite: !!s && s.durationSec >= INFINITE_SEC,
+      sound: null,
+    };
   }
 
   /** Все незавершённые процедуры. Если таймер уже истёк — переводим в «Время истекло». */
@@ -422,15 +769,20 @@ export class DevicesService {
     for (const s of rows) {
       if (s.status === 'RUNNING' && elapsedNow(s) >= s.durationSec) {
         const endedAt = new Date();
+        const st = await this.loadState(s.deviceId);
+        const finalMa = this.currentOf(s, st); // ток, который был на момент окончания, останется в истории
         await db.orm.public.Session.where({ id: s.id }).update({
           status: 'TIME_EXPIRED',
+          currentMa: finalMa,
           elapsedSec: s.durationSec,
           lastResumedAt: null,
           endedAt,
         });
         s.status = 'TIME_EXPIRED';
+        s.currentMa = finalMa;
         s.elapsedSec = s.durationSec;
         s.lastResumedAt = null;
+        await this.saveState(s.deviceId, resetKeepCircuit(await this.loadState(s.deviceId))); // по истечении времени все индикаторы гаснут
       }
     }
     return rows;
@@ -474,6 +826,7 @@ export class DevicesService {
     s: (SessionRow & { patient: PatientRow | null }) | null,
     a: Parameters<DevicesService['toAssignment']>[0] | null,
     limits: Limits,
+    state: DeviceSettings,
   ): DeviceDto {
     const session: SessionDto | null = s
       ? {
@@ -481,7 +834,7 @@ export class DevicesService {
           status: s.status as SessionDto['status'],
           patient: shortName(s.patient!),
           appointmentId: s.appointmentId,
-          currentMa: s.currentMa,
+          currentMa: this.currentOf(s, state),
           freqMinHz: s.freqMinHz,
           freqMaxHz: s.freqMaxHz,
           durationSec: s.durationSec,
@@ -499,6 +852,7 @@ export class DevicesService {
       session,
       assignment: a ? this.toAssignment(a) : null,
       limits,
+      remote: this.remote(state, s, a, limits),
     };
   }
 }

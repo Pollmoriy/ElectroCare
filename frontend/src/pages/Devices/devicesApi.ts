@@ -24,13 +24,10 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return data as T;
 }
 
-export interface StartParams {
-  appointmentId?: number;
-  currentMa: number;
-  freqMinHz: number;
-  freqMaxHz: number;
-  durationMin: number;
-}
+
+
+/** Кнопки пульта. Приложение пересылает нажатие, а как реагировать — решает прибор. */
+export type RemoteCommand = 'START' | 'TIME' | 'RANGE' | 'PLUS' | 'MINUS' | 'STOP' | 'SET_CURRENT' | 'PATIENT_CONNECT' | 'PATIENT_DISCONNECT';
 
 export const devicesApi = {
   list: () => apiGet<DeviceDto[]>('/devices'),
@@ -51,9 +48,9 @@ export const devicesApi = {
   unassign: (id: number, appointmentId: number) =>
     request<DeviceDto>('POST', `/${id}/unassign`, { appointmentId }),
 
-  start: (id: number, params: StartParams) => request<DeviceDto>('POST', `/${id}/session/start`, params),
-  pause: (id: number) => request<DeviceDto>('POST', `/${id}/session/pause`),
-  resume: (id: number) => request<DeviceDto>('POST', `/${id}/session/resume`),
+  /** Нажатие кнопки на пульте. fast — «+»/«−» удерживается дольше 2 секунд (ток растёт быстрее). */
+  command: (id: number, command: RemoteCommand, fast = false, targetMa?: number) =>
+    request<DeviceDto>('POST', `/${id}/command`, { command, fast, targetMa }),
   stop: (id: number) => request<DeviceDto>('POST', `/${id}/session/stop`),
   confirm: (id: number) => request<DeviceDto>('POST', `/${id}/session/confirm`),
 };

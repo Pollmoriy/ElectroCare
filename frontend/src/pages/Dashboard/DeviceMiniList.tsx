@@ -1,5 +1,5 @@
 import { Plus } from 'lucide-react';
-import { badgeClass, deviceView, formatClock, patientOf } from './format';
+import { badgeClass, deviceView, formatClock, isInfinite, patientOf } from './format';
 import { remainingNow } from './useDashboard';
 import type { DeviceItem } from './types';
 
@@ -48,7 +48,9 @@ export default function DeviceMiniList({ items, now, selectedId, onSelect, onAdd
                   <span className="dash-devlist-state">
                     <span className={badgeClass(v.tone)}>{v.label}</span>
                     {s && (s.status === 'RUNNING' || s.status === 'PAUSED') && (
-                      <span className="dash-clock-sm">{formatClock(remainingNow(item, now))}</span>
+                      <span className="dash-clock-sm">
+                        {isInfinite(s) ? `${formatClock(s.durationSec - remainingNow(item, now))} · по часам врача` : formatClock(remainingNow(item, now))}
+                      </span>
                     )}
                   </span>
                 </button>

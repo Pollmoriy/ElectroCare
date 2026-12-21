@@ -46,7 +46,7 @@ interface Props {
 }
 
 export default function CourseFields({ values, onChange, minTotal = 1 }: Props) {
-  const set = (key: keyof CourseValues) => (e: React.ChangeEvent<HTMLInputElement>) =>
+  const set = (key: keyof CourseValues) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     onChange({ ...values, [key]: e.target.value });
 
   return (
@@ -67,28 +67,19 @@ export default function CourseFields({ values, onChange, minTotal = 1 }: Props) 
       <div className="pat-subtitle">Параметры процедуры</div>
       <div className="pat-grid-2">
         <div className="pat-field">
-          <label htmlFor="course-ma">Ток, мА</label>
+          <label htmlFor="course-ma">Ток, мА (цель для врача)</label>
           <input id="course-ma" className="pat-input" inputMode="decimal" value={values.ma} onChange={set('ma')} />
         </div>
         <div className="pat-field">
           <label htmlFor="course-min">Время, мин</label>
-          <input
-            id="course-min"
-            className="pat-input"
-            type="number"
-            min={1}
-            max={60}
-            value={values.minutes}
-            onChange={set('minutes')}
-          />
-        </div>
-        <div className="pat-field">
-          <label htmlFor="course-fmin">Частота от, Гц</label>
-          <input id="course-fmin" className="pat-input" type="number" min={1} value={values.freqMin} onChange={set('freqMin')} />
-        </div>
-        <div className="pat-field">
-          <label htmlFor="course-fmax">Частота до, Гц</label>
-          <input id="course-fmax" className="pat-input" type="number" min={1} value={values.freqMax} onChange={set('freqMax')} />
+          {/* Прибор умеет только эти значения — их выбирают кнопкой «Время» */}
+          <select id="course-min" className="pat-input" value={values.minutes} onChange={set('minutes')}>
+            {[10, 15, 20, 25, 30].map((m) => (
+              <option key={m} value={String(m)}>
+                {m} минут
+              </option>
+            ))}
+          </select>
         </div>
       </div>
     </>

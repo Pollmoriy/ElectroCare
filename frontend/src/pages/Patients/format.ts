@@ -43,8 +43,7 @@ export function proceduresText(n: number): string {
 
 export const formatMa = (v: number) => String(v).replace('.', ',');
 
-export const paramsText = (c: { currentMa: number; freqMinHz: number; freqMaxHz: number; durationMin: number }) =>
-  `${formatMa(c.currentMa)} мА · ${c.freqMinHz}–${c.freqMaxHz} Гц · ${c.durationMin} мин`;
+export const paramsText = (c: { currentMa: number; durationMin: number }) => `${formatMa(c.currentMa)} мА · ${c.durationMin} мин`;
 
 /** Что писать в колонке «Активный курс» */
 export function courseLabel(c: CourseDto | null): { text: string; tone: 'normal' | 'muted' } {

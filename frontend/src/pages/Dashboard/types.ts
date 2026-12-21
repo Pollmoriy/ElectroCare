@@ -53,6 +53,7 @@ export interface DeviceDto {
   room: { id: number; name: string } | null;
   session: SessionDto | null; // текущая (незавершённая) процедура
   assignment: AssignmentDto | null; // ближайшая запись, привязанная к аппарату
+  remote?: { range: 5 | 50; currentMa: number; intervalMin: number | null; patientConnected: boolean }; // состояние пульта
 }
 
 export type AppointmentStatus = 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELED' | 'MISSED';
